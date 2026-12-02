@@ -6,6 +6,13 @@ on:
     paths:
       - .github/workflows/release.yml
       - VERSION
+      - Makefile
+      - cores/**
+      - include/**
+      - integration/**
+      - ld/**
+      - src/**
+      - tools/**
   schedule:
     - cron: "7,17,27,37,47,57 * * * *"
   repository_dispatch:
@@ -144,7 +151,7 @@ jobs:
             gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --draft \
               --title "OpenOSC $OPENOSC_TAG with Retro-Go $(jq -r .retrogo_version build.json)" \
-              --notes "Based on [OpenOSC $OPENOSC_TAG](https://github.com/$UPSTREAM_REPO/releases/tag/$OPENOSC_TAG). Install the combined .osc for your device using stock OpenOSC Recovery. Copy the desired .rgc modules to /openosc/games/cores."
+              --notes "Use the matching Recovery from [OpenOSC $OPENOSC_TAG](https://github.com/$UPSTREAM_REPO/releases/tag/$OPENOSC_TAG) to install the combined .osc for your device. Copy the desired .rgc modules to /openosc/games/cores."
           fi
           gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber \
             openosc-retro-go-zt703s.osc openosc-retro-go-zt706s.osc ./*.rgc \

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build OpenOSC and Retro-Go as one standard OpenOSC application image."""
 import argparse
+from configparser import ConfigParser
 import fcntl
 import hashlib
 import json
@@ -79,8 +80,12 @@ class SourceCheckout:
 
         limit = "LENGTH = __openosc_flash_end - 0x08040400"
         replace("ld/application.ld", limit, f"LENGTH = 0x{SLOT_BASE:08X} - 0x08040400")
-        crc_entry = "    +<update/crc32.cpp>\n"
-        replace("platformio.ini", crc_entry, crc_entry + "    +<update/image.cpp>\n")
+        config = ConfigParser(interpolation=None)
+        config.read_string(git(self.destination, "show", f"{commit}:platformio.ini"))
+        image_source = "+<update/image.cpp>"
+        if image_source not in config["env:firmware"]["build_src_filter"].splitlines():
+            crc_entry = "    +<update/crc32.cpp>\n"
+            replace("platformio.ini", crc_entry, crc_entry + f"    {image_source}\n")
         for source in sorted((ROOT / "integration/openosc").glob("retro_go_*")):
             target = self.destination / "src/application" / source.name
             data = source.read_bytes()
@@ -147,11 +152,19 @@ def build(args, checkout, commit):
         provenance["cores"].append({"file": name, "abi": metadata.get("abi", 1),
                                     "extensions": metadata["extensions"]})
     for model, name in MODELS.items():
-        app = (pio_dir / name / "firmware.bin").read_bytes()
+        app_dir = pio_dir / name
+        app = (app_dir / "firmware.bin").read_bytes()
         game = (runtime / model / "retro-go.bin").read_bytes()
         board = board_config.load(model)
         filename = f"openosc-retro-go-{model}.osc"
-        artifacts[filename] = combined_image(app, game, app_version, game_version, board, package_image)
+        image = combined_image(app, game, app_version, game_version, board, package_image)
+        stock_package = (app_dir / package_image.image_name(board)).read_bytes()
+        if stock_package[:8] == getattr(package_image, "PACKAGE_MAGIC", None):
+            stock_image, resources = package_image.unbundle(stock_package, board)
+            if stock_image[package_image.HEADER_BYTES:] != app:
+                raise ValueError(f"{model}: OpenOSC package and firmware.bin do not match")
+            image = package_image.bundle(image, resources, board)
+        artifacts[filename] = image
         provenance["models"][model] = {"file": filename, "openosc_bytes": len(app),
                                        "retrogo_bytes": len(game), "package_bytes": len(artifacts[filename])}
 

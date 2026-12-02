@@ -12,11 +12,11 @@ The build combines OpenOSC and Retro-Go for the ZT703S and ZT706S. It installs t
 
 ## Install
 
-Use the `.osc` file for your model (`openosc-retro-go-zt703s.osc` or `openosc-retro-go-zt706s.osc`) and the `.rgc` modules for the systems you want to play. Both are available in release downloads and local builds.
+Use the `.osc` file for your model (`openosc-retro-go-zt703s.osc` or `openosc-retro-go-zt706s.osc`) and the `.rgc` modules for the systems you want to play. Both are available in release downloads and local builds. Use the Recovery bootloader for your model from the matching OpenOSC release.
 
 1. Boot with **F2**. Copy the matching `.osc` to `/openosc/UPDATE` on the scopemeter's USB drive and eject it.
 2. Choose **Update Firmware** in Recovery, check the target model, and confirm. The package updates both OpenOSC and Retro-Go.
-3. Press **F4** to return to the Recovery menu and reconnect the drive. Copy the `.rgc` modules to `/openosc/games/cores`, ROMs to `/openosc/games/roms`, and any required BIOS files to `/openosc/games/bios`. You can create the directories on your computer. Retro-Go also creates them on its first launch.
+3. Stay in Recovery when prompted to start the application. On older Recovery versions, press **F4** to return to the menu. Reconnect the drive and copy the `.rgc` modules to `/openosc/games/cores`, ROMs to `/openosc/games/roms`, and any required BIOS files to `/openosc/games/bios`. You can create the directories on your computer. Retro-Go also creates them on its first launch.
 4. Eject the drive and restart with **F4** held until the library appears. Release it, select a ROM with the directional keys, and press **F1** to play.
 
 If the library finds multiple emulators for a file, use **Up/Down** and **F1** to choose one.
@@ -83,7 +83,7 @@ The two combined packages, all built core modules, build provenance, and checksu
 
 ## Automated releases
 
-GitHub Actions checks for new stable OpenOSC releases every 10 minutes and when the release workflow or `VERSION` changes on `main`. It builds both board packages, verifies the release checksums, and publishes the packages with all core modules and source code. [Release workflow](.github/workflows/release.yml)
+GitHub Actions checks for new stable OpenOSC releases every 10 minutes and when build sources, the release workflow, or `VERSION` change on `main`. It builds both board packages, includes the OpenOSC font pack when the base firmware provides one, and verifies the release checksums before publishing with all core modules and source code. [Release workflow](.github/workflows/release.yml)
 
 ## Licenses
 
