@@ -98,6 +98,11 @@ def run(args, env=None):
 
 
 def native_install_check(source, dist, build, runtime, host_cxx, board_config):
+    sources = ["update/file_validation.cpp", "update/installer.cpp", "update/image.cpp",
+               "update/image_file.cpp", "update/crc32.cpp"]
+    package_sources = ("update/image_check.cpp", "update/package.cpp", "update/resource_installer.cpp",
+                       "storage/font_pack_file.cpp", "storage/file_extents.cpp")
+    sources += [name for name in package_sources if (source / "src" / name).is_file()]
     for model in MODELS:
         board = board_config.load(model)
         binary = build / f"check-{model}"
@@ -105,9 +110,8 @@ def native_install_check(source, dist, build, runtime, host_cxx, board_config):
         includes = ["-I" + str(path) for path in
                     ("tests/support", "integration/openosc", runtime / "generated",
                      source / "include", source / "vendor/fatfs")]
-        sources = ["file_validation.cpp", "installer.cpp", "image.cpp", "image_file.cpp", "crc32.cpp"]
         run([host_cxx, *flags, *includes, "tests/combined_host.cpp", "tests/support/memory_fat.cpp",
-             *(source / "src/update" / name for name in sources),
+             *(source / "src" / name for name in sources),
              runtime / "tests/ff.o", runtime / "tests/ffunicode.o", "-o", binary])
         other = next(name for name in MODELS if model != name)
         run([binary, dist / f"openosc-retro-go-{model}.osc",
@@ -127,6 +131,8 @@ def build(args, checkout, commit):
     runtime = build_dir / "runtime"
     output = build_dir / "dist"
     env = os.environ | {"PLATFORMIO_BUILD_DIR": str(pio_dir), "PYTHONDONTWRITEBYTECODE": "1"}
+    # The English release build leaves room for the embedded Retro-Go image.
+    env.setdefault("OPENOSC_RELEASE_LANGUAGE", "en")
     print(f"OpenOSC source: {commit}", flush=True)
     arguments = [args.pio, "run", "--project-dir", checkout]
     for environment in MODELS.values():
@@ -163,7 +169,8 @@ def build(args, checkout, commit):
             stock_image, resources = package_image.unbundle(stock_package, board)
             if stock_image[package_image.HEADER_BYTES:] != app:
                 raise ValueError(f"{model}: OpenOSC package and firmware.bin do not match")
-            image = package_image.bundle(image, resources, board)
+            if resources:
+                image = package_image.bundle(image, resources, board)
         artifacts[filename] = image
         provenance["models"][model] = {"file": filename, "openosc_bytes": len(app),
                                        "retrogo_bytes": len(game), "package_bytes": len(artifacts[filename])}

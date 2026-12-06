@@ -79,11 +79,13 @@ make OPENOSC=../OpenOSC
 
 The build compares the local OpenOSC `main` against `origin/main`. It selects local `main` if it contains the remote tip and selects the remote tip otherwise. To pin the source, set `OPENOSC_REF` to a local tag or commit. PlatformIO installs the ARM toolchain selected by OpenOSC. Set `ARM_PREFIX` to use another installation.
 
+On OpenOSC versions with release language profiles, the combined build defaults to English to fit both applications in flash. Set `OPENOSC_RELEASE_LANGUAGE` to a supported locale to build with English plus that language.
+
 The two combined packages, all built core modules, build provenance, and checksums go to `build/combined/dist`. Use `make PROFILE=1` for an instrumented build under `build/profile/combined`.
 
 ## Automated releases
 
-GitHub Actions checks for new stable OpenOSC releases every 10 minutes and when build sources, the release workflow, or `VERSION` change on `main`. It builds both board packages, includes the OpenOSC font pack when the base firmware provides one, and verifies the release checksums before publishing with all core modules and source code. [Release workflow](.github/workflows/release.yml)
+GitHub Actions checks for new stable OpenOSC releases every 10 minutes and when build sources, the release workflow, or `VERSION` change on `main`. It builds both board packages, uses the English release profile when available, and verifies the checksums before publishing with all core modules and source code. [Release workflow](.github/workflows/release.yml)
 
 ## Licenses
 
