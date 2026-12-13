@@ -1,0 +1,243 @@
+--- a/engine/d_main.c
++++ b/engine/d_main.c
+@@ -262,16 +262,4 @@
+
++    // Retro-Go schedules one tic per rg_run call.
+     D_StartGameLoop();
+-
+-    for (;;)
+-    {
+-	// frame syncronous IO operations
+-	I_StartFrame ();
+-
+-	TryRunTics (); // will run at least one tic
+-
+-	S_UpdateSounds (players[consoleplayer].mo);// move positional sounds
+-
+-	// Update display, next frame, with current state.
+-	D_Display ();
+-    }
+ }
+--- a/engine/g_game.c
++++ b/engine/g_game.c
+@@ -527,7 +527,4 @@
+             {
+-                static char turbomessage[20];
+-                extern const char *const player_names[4];
+-                M_snprintf(turbomessage, sizeof(turbomessage),
+-                           "%s is turbo!", player_names[i]);
+-                players[consoleplayer].message = turbomessage;
++                // Single player. Avoid pulling in formatted I/O and its heap.
++                players[consoleplayer].message = "Turbo!";
+                 turbodetected[i] = false;
+--- a/engine/m_menu.c
++++ b/engine/m_menu.c
+@@ -289,3 +289,4 @@
+ {
+-    [MENU_MAIN] = {main_end, -1, MainMenu, M_DrawMainMenu, 97,64},
++    // Only New Game is available. Retro-Go owns pause and exit.
++    [MENU_MAIN] = {1, -1, MainMenu, M_DrawMainMenu, 97,64},
+     // no episode page: back to the main menu
+--- a/port/game/fe_glue.c
++++ b/port/game/fe_glue.c
+@@ -12,2 +12,4 @@
+
++// Use low detail and the meter automap stubs.
++#define DMC_FW 1
+ #include <string.h>
+--- a/port/obj/things.h
++++ b/port/obj/things.h
+@@ -180,4 +180,5 @@
+ #else
+-extern byte		__ram_end[];
+-#define O_ARENA_END	__ram_end
++#include "adapter.h"
++extern byte rg_arena[RG_ARENA_BYTES];
++#define O_ARENA_END (rg_arena + sizeof rg_arena)
+ #endif
+--- a/engine/r_data.c
++++ b/engine/r_data.c
+@@ -41,2 +41,3 @@
+ #include "img.h"
++#include "wad.h"
+ #include "nor.h"
+@@ -282,4 +283,2 @@
+     t->height = e.height;
+-    t->win.loff = img.sect[DMC_SECT_TEXDATA].off + e.data;
+-    t->win.phys = img_phys_run(t->win.loff, &t->win.run);
+     RSTAT(ctx_fills, 1);
+@@ -455,12 +454,4 @@
+     byte*	buf;
+-    uint32_t	rel;
+     int		level;
+     int		lod;
+-    int		rows;
+-    int		r0;
+-    int		y0;
+-    int		y1;
+-    int		mask;
+-    int		a;
+-    int		len;
+     int		i;
+@@ -468,3 +459,2 @@
+     int32_t	key;
+-    fixed_t	frac;
+ #ifdef DMC_RSTATS
+@@ -492,26 +482,5 @@
+
+-    // rows r0 .. r0 + rows - 1 as the drawer steps through them
+-    frac = dc_texturemid + (dc_yl - centery) * dc_iscale;
+-    r0 = (frac >> FRACBITS) & 127;
+-    if ((int64_t)(dc_yh - dc_yl) * dc_iscale >= (128 << FRACBITS))
+-	rows = 128;
+-    else
+-	rows = (int)((((int64_t)(frac & (FRACUNIT - 1)) + (int64_t)(dc_yh - dc_yl) * dc_iscale)
+-		      >> FRACBITS) + 1);
+-    if (rows > 128)
+-	rows = 128;
+-
+-    // stored rows y0..y1 at the level, around the stored height
++    // The WAD reader fills the whole column on a cache miss.
+     c = rf;
+     c->bits = t->log2_sh - level;
+-    mask = (1 << c->bits) - 1;
+-    y0 = r0 >> level;
+-    y1 = (r0 + rows - 1) >> level;
+-    a = y0 & mask;
+-    len = y1 - y0 + 1;
+-    if (len > mask)
+-    {
+-	a = 0;
+-	len = mask + 1;
+-    }
+     cx = (col >> level) & ((1 << (t->log2_w - level)) - 1);
+@@ -522,3 +491,3 @@
+         b = &cbuf[i];
+-	if (b->key == key && ((a - b->start) & mask) + len <= b->len)
++	if (b->key == key)
+             break;
+@@ -531,24 +500,5 @@
+         buf = WALLBUF(i);
+-	rel = tex_level_off(t->log2_w, t->log2_sh, t->base, level) + (cx << c->bits);
+-#ifdef DMC_HOST
+-	if (r_columncheck)
+-	    R_CheckCtx ("texture", tex, col, t->win.loff + rel, 0,
+-			tex_col_peek(tex - 1, col >> level, level), 0);
+-#endif
+-#ifdef DMC_RSTATS
+-	R_StatReq(0);
+-#endif
+-	// a read around the stored height is queued in two pieces: requests
+-	// of one priority complete in order, the last ticket covers both
+-	if (a + len <= mask + 1)
+-	    b->ticket = R_ColRead (&t->win, rel + a, buf + a, len, 1);
+-	else
+-	{
+-	    RSTAT(col_wrap, 1);
+-	    R_ColRead (&t->win, rel + a, buf + a, mask + 1 - a, 0);
+-	    b->ticket = img_read_async(t->win.loff + rel, buf, a + len - (mask + 1), NOR_PRIO_COL);
+-	}
++	wad_wall(tex - 1, cx << level, level, buf);
++	b->ticket = 0;
+         b->key = key;
+-	b->start = a;
+-	b->len = len;
+ #ifdef DMC_RSTATS
+@@ -587,3 +537,2 @@
+     dmc_patch_t		h;
+-    uint32_t		base;
+
+@@ -598,3 +547,2 @@
+             dmc_fatal("texture not masked");
+-	base = img.sect[DMC_SECT_TEXDATA].off;
+         p->wmask = (1 << e.log2_w) - 1;
+@@ -602,4 +550,2 @@
+         p->ncols = 0xffff;
+-	p->colinfo = base + e.colinfo;
+-	p->win.loff = base + e.data;
+     }
+@@ -607,4 +553,3 @@
+     {
+-	base = patch_loff(id);
+-	rec_get(base, &h, sizeof(h));
++	patch_header(id, &h);
+ #ifdef DMC_PARITY
+@@ -615,6 +560,3 @@
+         p->ncols = h.ncols;
+-	p->colinfo = base + h.colinfo;
+-	p->win.loff = base;
+-    }
+-    p->win.phys = img_phys_run(p->win.loff, &p->win.run);
++    }
+     RSTAT(post_fills, 1);
+@@ -634,3 +576,2 @@
+     unsigned	k = ((unsigned) col & p->wmask) >> p->shift;
+-    uint32_t	ci;
+     int32_t	key = p->masked << 30 | p->id << 12 | k;
+@@ -651,16 +592,5 @@
+             dmc_fatal("patch column out of range");
+-	ci = rec_u32(p->colinfo + 4 * k);
+-#ifdef DMC_HOST
+-	if (r_columncheck)
+-	{
+-	    uint32_t	n;
+-	    uint32_t	want = p->masked ? tex_masked_peek(p->id - 1, col, &n)
+-	                                 : spr_col_peek(p->id, col, &n);
+-	    R_CheckCtx (p->masked ? "masked texture" : "patch", p->id, col,
+-			p->win.loff + DMC_COLINFO_OFF(ci), DMC_COLINFO_LEN(ci), want, n);
+-	}
+-#endif
++	wad_posts(p->masked, p->masked ? p->id - 1 : p->id, k << p->shift, POSTBUF(i));
+         cbuf[i].key = key;
+-	cbuf[i].ticket = R_ColRead (&p->win, DMC_COLINFO_OFF(ci), POSTBUF(i),
+-				    DMC_COLINFO_LEN(ci), 1);
++	cbuf[i].ticket = 0;
+ #ifdef DMC_RSTATS
+--- a/port/data/fetch.c
++++ b/port/data/fetch.c
+@@ -9,2 +9,3 @@
+ #include "nor.h"
++#include "wad.h"
+
+@@ -24,2 +25,3 @@
+
++#ifndef RG_WAD
+ #define REUSE_SLOTS 4
+@@ -228,2 +230,4 @@
+
++#endif
++
+ int spr_count(void)
+@@ -344,4 +348,3 @@
+     flat_tag[s] = (uint16_t)flat;
+-    flat_ticket[s] = img_read_async(SECT(DMC_SECT_FLATS) + DMC_FLAT_SIZE * (uint32_t)flat,
+-                                    flat_data[s], DMC_FLAT_SIZE, NOR_PRIO_FLAT);
++    wad_flat(flat, flat_data[s]);
+     flat_touch(s);
+@@ -381,2 +384,3 @@
+
++#ifndef RG_WAD
+ uint8_t flat_avg(int flat)
+@@ -400,2 +404,4 @@
+ }
++
++#endif
+
+@@ -520,2 +526,3 @@
+
++#ifndef RG_WAD
+ int demo_get(int k, uint32_t *loff, uint32_t *size)
+@@ -532 +539,2 @@
+ }
++#endif
+--- a/port/data/rec.c
++++ b/port/data/rec.c
+@@ -9,2 +9,3 @@
+
++#ifndef RG_WAD
+ int map_find(int episode, int map)
+@@ -78,2 +79,4 @@
+
++#endif
++
+ unsigned map_tagindex(int value)

@@ -9,6 +9,8 @@
 ## Components
 
 - The firmware uses OpenOSC drivers and startup code under GNU GPL v3. The license is in the project root. [OpenOSC](https://github.com/bve/OpenOSC)
+- The Doom module uses DMC100-Doom by Artur Bieniek, derived from doomgeneric, Chocolate Doom and id Software's Doom engine. It is distributed under GPL v2 or later. [DMC100-Doom credits](https://github.com/ArturBieniek4/DMC100-Doom/blob/0cdc78eb66cdddacc43112d5f79c258c4a5440b7/CREDITS.md)
+- Doom 1.9 shareware game data (`DOOM1.WAD`) is Copyright (c) 1994 id Software, Inc. [Shareware license and redistribution clarification](DOOM1.txt)
 - The GB/GBC module uses GnuBoy from the `retro-go-stm32` tree. This port adapts ROM bank access, state serialization, RTC handling, and audio register emulation. The corresponding GPL v2 text is included with the core. [GnuBoy COPYING](../cores/gb/gnuboy/COPYING)
 - Nofrendo is Copyright (C) 1998–2000 Matthew Conte and contributors. It is distributed under the GNU Library General Public License v2. [Nofrendo copying terms](../cores/nes/nofrendo/COPYING)
 - FCEUmm is Copyright (C) 1998 BERO, (C) 2002 Xodnizel, and contributors. It is distributed under GPL v2 or later. [FCEUmm notices](../cores/fceumm/NOTICE.md), [FCEUmm copying terms](../cores/fceumm/fceumm/Copying)
