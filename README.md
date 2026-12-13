@@ -55,9 +55,17 @@ Place any required BIOS files under `/openosc/games/bios`.
 
 ## Play and save
 
-The directional pad handles movement by default. F1/F2 are Start/Select, and F3/F4 are A/B. On Mega Drive and Genesis, F1/F2 are C/Start. Hold **MENU** for half a second to pause. In menus, **MENU** or F1 confirms and F2 goes back or cancels.
+The bundled cores use the directional pad for movement, F1/F2 for Start/Select and F3/F4 for A/B where supported. On Mega Drive and Genesis, F1/F2 are C/Start. In Retro-Go menus, **F1** or **MENU** confirms and **F2** goes back or cancels.
 
-Choose **Controls / Button mapping** from the pause menu or press F3 in the library to edit the selected core's bindings. Select an action, press **MENU**, then press the physical key you want to assign. **AUTO**, **HOLD**, and **MODE** can be assigned to any action supported by the core. Press **MENU** to confirm the new binding or F2 to cancel at the confirmation screen. On a conflict the two actions exchange their bindings. If the selected action was unbound, the other action becomes unbound. Use F3 to clear a binding and F4 to restore the defaults.
+During play, **hold MENU for half a second** to pause. The bundled cores leave **MENU tap** unbound. If assigned, a tap triggers once on release. Holding MENU to pause never triggers the assigned action.
+
+Open **Controls / Button mapping** from the pause menu or press **F3** in the library or core list. Mappings are saved per core.
+
+1. Select an action and press **F1** or **MENU** to edit.
+2. Press the button you want to use. You can also choose **AUTO**, **HOLD**, **MODE** or **MENU**.
+3. Review the change. Press **F1** or **MENU** to save, or **F2** to cancel.
+
+If the button is in use, the actions swap buttons. If the selected action was unbound, the other action becomes unbound. On the action list, **F3** clears one binding and **F4** restores all defaults for that core.
 
 Press **F2** in the library or select **Settings** in the pause menu to adjust the display or CPU clock. Under **Brightness**, use Left and Right to preview levels from 10% to 100% and **MENU** to save your choice. The menu header shows the estimated battery charge and voltage.
 
