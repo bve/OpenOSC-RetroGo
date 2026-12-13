@@ -174,7 +174,7 @@ private:
     uint8_t proposed_ = RG_UNBOUND;
     uint8_t brightness_ = 65, brightnessPreview_ = 65;
     const char *notice_ = "";
-    uint32_t autosave_ = 0, resumeKeys_ = 0, gameEdges_ = 0;
+    uint32_t autosave_ = 0;
     bool ready_ = false, redraw_ = true, releasedToResume_ = true;
     Exit pendingExit_ = Exit::None;
 };
@@ -266,7 +266,7 @@ void App::controlsView(View &view) {
         view.row(i - mapFirst_, ActionNames[action], assignable(key) ? KeyNames[key] : "Unbound",
                  action_ == i);
     }
-    view.footer("MENU Change  F2 Back  F3 Clear  F4 Defaults", notice_);
+    view.footer("F1/MENU Edit  F2 Back  F3 Clear  F4 Defaults", notice_);
 }
 
 void App::render() {
@@ -301,17 +301,24 @@ void App::render() {
     case Page::CpuClock: clockView(view); break;
     case Page::Capture:
         view.start("Change binding", ActionNames[actions_[action_]]);
-        view.message("Press the new physical key");
-        view.footer("MENU Keep current binding");
+        view.message("Press the button you want to use.",
+                     "MENU tap sends one press. Hold MENU to pause.");
+        view.footer("Save or cancel on the next screen.");
         break;
     case Page::Confirm: {
         view.start("Confirm binding", ActionNames[actions_[action_]]);
+        const auto action = actions_[action_];
         const auto previous = std::find(bindings_.begin(), bindings_.end(), proposed_);
         const unsigned other = previous - bindings_.begin();
-        const char *hint = other < bindings_.size() && other != actions_[action_]
-                         ? "Swaps the two assignments." : "";
+        char hint[48]{};
+        if (other < bindings_.size() && other != action) {
+            if (bindings_[action] == RG_UNBOUND)
+                std::snprintf(hint, sizeof(hint), "%s will be unbound.", ActionNames[other]);
+            else
+                std::snprintf(hint, sizeof(hint), "%s will use %s.", ActionNames[other], KeyNames[bindings_[action]]);
+        }
         view.message(KeyNames[proposed_], hint);
-        view.footer("MENU Confirm    F2 Cancel");
+        view.footer("F1/MENU Save    F2 Cancel");
         break;
     }
     case Page::Playing: return;
@@ -414,8 +421,7 @@ void App::launch() {
 }
 
 void App::resume() {
-    resumeKeys_ = input_.held();
-    gameEdges_ = 0;
+    input_.resumeGame();
     page_ = Page::Playing;
     profile::resumed();
     const auto &mode = core_.videoMode();
@@ -629,14 +635,13 @@ void App::clockKeys(uint32_t keys) {
 
 void App::controls(uint32_t keys) {
     if (page_ == Page::Capture) {
-        if (keys & Keypad::Menu) page_ = Page::Controls;
-        else
-            for (unsigned key = 0; key < RG_KEY_COUNT; ++key)
-                if (assignable(key) && (keys & (1u << key))) {
-                    proposed_ = key;
-                    page_ = Page::Confirm;
-                    break;
-                }
+        for (unsigned key = 0; key < RG_KEY_COUNT; ++key) {
+            if (keys & (1u << key)) {
+                proposed_ = key;
+                page_ = Page::Confirm;
+                break;
+            }
+        }
         return;
     }
     if (page_ == Page::Confirm) {
@@ -670,21 +675,18 @@ void App::controls(uint32_t keys) {
 }
 
 void App::gameFrame(uint32_t now) {
-    if (input_.menuLong(now) && !(resumeKeys_ & Keypad::Menu)) {
+    if (input_.pauseRequested(now)) {
         page_ = Page::Pause;
         pauseChoice_ = Resume;
         releasedToResume_ = false;
         redraw_ = true;
         return;
     }
-    const auto edges = input_.pressed();
-    if (edges & ~Keypad::Menu) profile::button();
-    gameEdges_ |= edges;
+    if (input_.pressed() & ~Keypad::Menu) profile::button();
     if (!clock_.due()) return;
     const uint16_t *pixels = nullptr;
     const uint32_t start = profile::counter();
-    const auto status = core_.run(translate(bindings_, (input_.held() | gameEdges_) & ~resumeKeys_), &pixels);
-    gameEdges_ = 0;
+    const auto status = core_.run(input_.takeGameButtons(bindings_), &pixels);
     if (status != RG_OK) {
         notice_ = describe(status);
         finish(Exit::Close, false);
@@ -717,7 +719,6 @@ void App::poll(uint32_t now) {
         finish(Exit::PowerOff);
         return;
     }
-    resumeKeys_ &= input_.held();
     if (page_ == Page::Playing) {
         gameFrame(now);
         return;
