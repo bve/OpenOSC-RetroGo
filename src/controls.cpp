@@ -29,7 +29,7 @@ uint32_t translate(const Bindings &bindings, uint32_t physical) {
 }
 
 void Input::poll(uint32_t raw, uint32_t now) {
-    constexpr uint32_t F4 = 1u << RG_F4_KEY, Menu = 1u << RG_MENU_KEY;
+    constexpr uint32_t F4 = 1u << RG_F4_KEY;
     const uint32_t changed = raw ^ raw_;
     const auto previous = stable_;
     raw_ = raw;
@@ -46,9 +46,30 @@ void Input::poll(uint32_t raw, uint32_t now) {
         stable_ &= ~F4;
     }
     if (pressed_ & Menu) menuSince_ = now;
+    gameEdges_ |= pressed_ & ~Menu;
+    // Check ignored_ before clearing released keys. A MENU press used to
+    // launch or resume a game must not produce a tap on release.
+    if ((previous & ~stable_ & Menu) && !(ignored_ & Menu) && now - menuSince_ < MenuHoldMs)
+        gameEdges_ |= Menu;
+    ignored_ &= stable_;
     if (edges & Power) powerSince_ = now;
     // Arm only after a release, including when the key is held through boot.
     if (!((raw | stable_) & Power) && now - changed_[RG_KEY_COUNT] >= DebounceMs) powerArmed_ = true;
+}
+
+void Input::resumeGame() {
+    ignored_ = held();
+    gameEdges_ = 0;
+}
+
+bool Input::pauseRequested(uint32_t now) const {
+    return (stable_ & ~ignored_ & Menu) && now - menuSince_ >= MenuHoldMs;
+}
+
+uint32_t Input::takeGameButtons(const Bindings &bindings) {
+    const auto physical = ((held() & ~Menu) | gameEdges_) & ~ignored_;
+    gameEdges_ = 0;
+    return translate(bindings, physical);
 }
 
 bool Input::powerOffRequested(uint32_t now) {

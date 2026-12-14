@@ -150,7 +150,7 @@ def build(args, checkout, commit):
     game_version = (ROOT / "VERSION").read_text().strip()
     provenance = {"openosc_commit": commit, "openosc_version": app_version,
                   "retrogo_version": game_version, "cores": [], "models": {}}
-    artifacts = {}
+    artifacts = {"DOOM1.WAD": (runtime / "dist/DOOM1.WAD").read_bytes()}
     for recipe in sorted((ROOT / "cores").glob("*/module.mk")):
         name = f"{recipe.parent.name}.rgc"
         artifacts[name] = (runtime / "dist" / name).read_bytes()

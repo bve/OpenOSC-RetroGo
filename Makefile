@@ -124,7 +124,8 @@ $(BUILD)/dist/$(1).rgc: $(BUILD)/modules/$(1)/module.elf $(BUILD)/modules/$(1)/m
 -include $$($(1)_objects:.o=.d)
 endef
 include $(CORE_RECIPES)
-$(foreach module,$(CORE_RECIPES:cores/%/module.mk=%),$(eval $(call Module,$(module))))
+# Cores with generated sources can defer these rules until preparation finishes.
+$(foreach module,$(CORE_RECIPES:cores/%/module.mk=%),$(if $($(module)_sources),$(eval $(call Module,$(module)))))
 
 HOST_CC ?= cc
 HOST_CXX ?= c++
@@ -167,7 +168,7 @@ test-roms:
 	$(PYTHON) tests/make_test_rom.py $(BUILD)/test-roms
 	$(PYTHON) tests/make_module_roms.py $(BUILD)/test-roms
 
-runtime-check: runtime test-roms $(BUILD)/tests/core $(BUILD)/tests/runtime \
+runtime-check: runtime doom-check test-roms $(BUILD)/tests/core $(BUILD)/tests/runtime \
                $(addprefix $(BUILD)/tests/,a2600 a7800 cpc fceumm gw md msx nes pce sms tama tgbdual videopac wsv)
 	$(BUILD)/tests/runtime $(CORE_PACKAGES)
 	$(BUILD)/tests/core "$(BUILD)/test-roms/Pixel Lab DMG.gb"

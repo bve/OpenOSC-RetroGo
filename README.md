@@ -12,7 +12,7 @@ The build combines OpenOSC and Retro-Go for the ZT703S and ZT706S. It installs t
 
 ## Install
 
-Use the `.osc` file for your model (`openosc-retro-go-zt703s.osc` or `openosc-retro-go-zt706s.osc`) and the `.rgc` modules for the systems you want to play. Both are available in release downloads and local builds. Use the Recovery bootloader for your model from the matching OpenOSC release.
+Use the `.osc` file for your model (`openosc-retro-go-zt703s.osc` or `openosc-retro-go-zt706s.osc`) and the `.rgc` modules for the systems you want to play. Each release also includes [Doom 1.9 shareware](cores/doom/README.md) as `doom.rgc` and `DOOM1.WAD`. Use the Recovery bootloader for your model from the matching OpenOSC release.
 
 1. Boot with **F2**. Copy the matching `.osc` to `/openosc/UPDATE` on the scopemeter's USB drive and eject it.
 2. Choose **Update Firmware** in Recovery, check the target model, and confirm. The package updates both OpenOSC and Retro-Go.
@@ -28,6 +28,7 @@ If the library finds multiple emulators for a file, use **Up/Down** and **F1** t
 | `a2600.rgc` | Atari 2600 | `.a26`, `.a2600` |
 | `a7800.rgc` | Atari 7800 | `.a78`, `.a7800` |
 | `cpc.rgc` | Amstrad CPC6128 | `.dsk` |
+| `doom.rgc` | [Doom 1.9 shareware, Episode 1](cores/doom/README.md) | `DOOM1.WAD` |
 | `fceumm.rgc` | NES (FCEUmm) | `.nes` |
 | `gb.rgc` | Game Boy and Game Boy Color (GnuBoy) | `.gb`, `.gbc` |
 | `gw.rgc` | Game & Watch LCD | `.gw` |
@@ -55,9 +56,17 @@ Place any required BIOS files under `/openosc/games/bios`.
 
 ## Play and save
 
-The directional pad handles movement by default. F1/F2 are Start/Select, and F3/F4 are A/B. On Mega Drive and Genesis, F1/F2 are C/Start. Hold **MENU** for half a second to pause. In menus, **MENU** or F1 confirms and F2 goes back or cancels.
+The emulator cores use the directional pad for movement, F1/F2 for Start/Select and F3/F4 for A/B where supported. On Mega Drive and Genesis, F1/F2 are C/Start. In Retro-Go menus, **F1** or **MENU** confirms and **F2** goes back or cancels.
 
-Choose **Controls / Button mapping** from the pause menu or press F3 in the library to edit the selected core's bindings. Select an action, press **MENU**, then press the physical key you want to assign. **AUTO**, **HOLD**, and **MODE** can be assigned to any action supported by the core. Press **MENU** to confirm the new binding or F2 to cancel at the confirmation screen. On a conflict the two actions exchange their bindings. If the selected action was unbound, the other action becomes unbound. Use F3 to clear a binding and F4 to restore the defaults.
+During play, **hold MENU for half a second** to pause. In Doom, **F3** toggles the automap and a **MENU** tap fires by default. The other cores leave the MENU tap unbound. If assigned, a tap triggers once on release. Holding MENU to pause never triggers the assigned action.
+
+Open **Controls / Button mapping** from the pause menu or press **F3** in the library or core list. Mappings are saved per core.
+
+1. Select an action and press **F1** or **MENU** to edit.
+2. Press the button you want to use. You can also choose **AUTO**, **HOLD**, **MODE** or **MENU**.
+3. Review the change. Press **F1** or **MENU** to save, or **F2** to cancel.
+
+If the button is in use, the actions swap buttons. If the selected action was unbound, the other action becomes unbound. On the action list, **F3** clears one binding and **F4** restores all defaults for that core.
 
 Press **F2** in the library or select **Settings** in the pause menu to adjust the display or CPU clock. Under **Brightness**, use Left and Right to preview levels from 10% to 100% and **MENU** to save your choice. The menu header shows the estimated battery charge and voltage.
 
@@ -71,7 +80,7 @@ Audio output is disabled.
 
 ## Build locally
 
-Use Linux with Git, GNU Make, Python 3.9 or later, PlatformIO, and a checkout of [OpenOSC](https://github.com/bve/OpenOSC).
+Use Linux with Git, GNU Make, Python 3.9 or later, PlatformIO, Clang, LLVM and a checkout of [OpenOSC](https://github.com/bve/OpenOSC).
 
 ```sh
 make OPENOSC=../OpenOSC
@@ -81,11 +90,11 @@ The build compares the local OpenOSC `main` against `origin/main`. It selects lo
 
 On OpenOSC versions with release language profiles, the combined build defaults to English to fit both applications in flash. Set `OPENOSC_RELEASE_LANGUAGE` to a supported locale to build with English plus that language.
 
-The two combined packages, all built core modules, build provenance, and checksums go to `build/combined/dist`. Use `make PROFILE=1` for an instrumented build under `build/profile/combined`.
+The first build downloads the Doom engine sources and verifies the original shareware WAD. Both firmware packages, all cores, `DOOM1.WAD`, build provenance and checksums go to `build/combined/dist`. Use `make PROFILE=1` for an instrumented build under `build/profile/combined`.
 
 ## Automated releases
 
-GitHub Actions checks for new stable OpenOSC releases every 10 minutes and when build sources, the release workflow, or `VERSION` change on `main`. It builds both board packages, uses the English release profile when available, and verifies the checksums before publishing with all core modules and source code. [Release workflow](.github/workflows/release.yml)
+GitHub Actions checks for new stable OpenOSC releases every 10 minutes and when build sources, the release workflow, or `VERSION` change on `main`. It builds both board packages using the English release profile when available, tests Doom and verifies the checksums before publishing the firmware, cores, shareware WAD and source code. [Release workflow](.github/workflows/release.yml)
 
 ## Licenses
 
