@@ -19,6 +19,7 @@ int main(int argc, char **argv) {
     RgCoreHeader header{};
     assert(std::fread(&header, sizeof header, 1, file) == 1);
     assert(validate(header, size) == ModuleStatus::Ok && supports(header, "wad"));
+    assert(header.entry[RG_SAVE] && header.entry[RG_LOAD]);
     assert(header.max_rom_size == 4196020 && !supports(header, "dmc"));
     std::vector<uint8_t> image(header.bss_offset);
     assert(std::fread(image.data(), image.size(), 1, file) == 1);
@@ -29,7 +30,13 @@ int main(int argc, char **argv) {
     std::copy_n(header.defaults, bindings.size(), bindings.begin());
     const Bindings defaults = bindings;
     assert(defaults[RG_A] == RG_MENU_KEY);
-    assert(std::find(defaults.begin(), defaults.end(), RG_F3_KEY) == defaults.end());
+    assert(defaults[RG_Y] == RG_F3_KEY);
+    assert(validBindings(bindings, header.action_mask));
+    assign(bindings, RG_Y, RG_UNBOUND);
+    assert(validBindings(bindings, header.action_mask));
+    assert(!translate(bindings, 1u << RG_F3_KEY));
+    assign(bindings, RG_Y, RG_F3_KEY);
+    assert(bindings == defaults);
     constexpr unsigned menu = 1u << RG_MENU_KEY, up = 1u << RG_UP_KEY;
     constexpr unsigned fire = 1u << RG_A, forward = 1u << RG_UP;
     Input input;
@@ -45,8 +52,9 @@ int main(int argc, char **argv) {
     edge(0, 30);
     assert(!buttons()); // MENU launched the game.
     edge(1u << RG_F3_KEY, 40);
-    assert(!(buttons() & fire));
+    assert(buttons() == (1u << RG_Y));
     edge(0, 60);
+    assert(!buttons());
 
     edge(menu, 100);
     assert(!buttons());
@@ -85,10 +93,12 @@ int main(int argc, char **argv) {
     bindings = defaults;
     assign(bindings, RG_A, RG_F3_KEY);
     assert(validBindings(bindings, header.action_mask));
+    assert(bindings[RG_Y] == RG_MENU_KEY);
     edge(menu, 1600);
-    edge(0, 1640);
     assert(!buttons());
+    edge(0, 1640);
+    assert(buttons() == (1u << RG_Y) && !buttons());
     edge(1u << RG_F3_KEY, 1680);
     assert(buttons() == fire && buttons() == fire);
-    std::puts("Packaged defaults, MENU tap, hold, resume and remapping passed");
+    std::puts("Packaged defaults, F3 automap, MENU tap, hold, resume and remapping passed");
 }

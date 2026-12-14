@@ -5,22 +5,63 @@
 #include "trig_tables.h"
 #include <string.h>
 
-typedef struct {
-    uint32_t offset, size;
-    int16_t x, y;
-    uint16_t width;
-} Layer;
+typedef struct { uint8_t id, masked, levels; } Texture;
+typedef struct { uint16_t id, width; } Patch;
 #include "graphics.h"
 
+typedef struct {
+    int16_t x, y;
+    uint16_t patch;
+} Layer;
+_Static_assert(sizeof(Layer) == 6, "TEXTURE1 layer prefix");
+
+static Layer layers[LAYER_COUNT];
+static Lump walls[COUNT(patch_info)], demo;
+static uint32_t patches[COUNT(patch_ids)], flats[COUNT(flat_ids)], palette, finale;
+static dmc_texent_t textures[COUNT(texture_ids)];
 img_dir_t img;
 uint8_t dmc_colormap[DMC_COLORMAP_ROWS * 256];
 
+// Resolve the TEXTURE1 patch lists once. The engine requests pixel columns
+// throughout a frame, so keep the layer coordinates and patch offsets in RAM.
+static void init_textures(void)
+{
+    Lump lump = wad_lump(LUMP_TEXTURE1);
+    unsigned used = 0;
+    for (unsigned i = 0; i < COUNT(patch_info); ++i)
+        if (patch_info[i].width) walls[i] = wad_lump(patch_info[i].id);
+    for (unsigned i = 0; i < COUNT(textures); ++i) {
+        const Texture *spec = &texture_ids[i];
+        uint32_t pos;
+        wad_read(lump.offset + 4 + 4 * spec->id, &pos, 4);
+        uint16_t header[5];
+        if (pos > lump.size || lump.size - pos < 22) rg_fail(RG_BAD_ROM);
+        wad_read(lump.offset + pos + 12, header, sizeof header);
+        unsigned w = header[0], h = header[1], count = header[4];
+        if (!w || !h || h > 128 || !count || count > COUNT(layers) - used ||
+            count > (lump.size - pos - 22) / 10) rg_fail(RG_BAD_ROM);
+        unsigned flags = spec->masked ? DMC_TF_MASKED | (1 << DMC_TF_BASE_SHIFT) : 0;
+        textures[i] = (dmc_texent_t){used, w, h, flags, h == 1 ? 0 : 32 - __builtin_clz(h - 1),
+                                     31 - __builtin_clz(w), spec->levels, count};
+        for (unsigned j = 0; j < count; ++j) {
+            Layer *layer = &layers[used++];
+            wad_read(lump.offset + pos + 22 + 10 * j, layer, sizeof *layer);
+            if (layer->patch >= COUNT(patch_info) || !patch_info[layer->patch].width)
+                rg_fail(RG_BAD_ROM);
+        }
+    }
+}
+
 int img_init(void)
 {
-    char magic[4];
-    wad_read(0, magic, sizeof magic);
-    if (memcmp(magic, "IWAD", 4)) return IMG_E_HEADER;
-    wad_read(OFFSET_COLORMAP, dmc_colormap, sizeof dmc_colormap);
+    wad_open_directory();
+    palette = wad_lump(LUMP_PLAYPAL).offset;
+    finale = wad_lump(LUMP_FLOOR4_8).offset;
+    demo = wad_lump(LUMP_DEMO1);
+    wad_read(wad_lump(LUMP_COLORMAP).offset, dmc_colormap, sizeof dmc_colormap);
+    for (unsigned i = 0; i < COUNT(patches); ++i) patches[i] = wad_lump(patch_ids[i]).offset;
+    for (unsigned i = 0; i < COUNT(flats); ++i) flats[i] = wad_lump(flat_ids[i]).offset;
+    init_textures();
     img.nmaps = 9;
     memcpy(img.sect, sections, sizeof sections);
     img.sect[DMC_SECT_FLATS].flags = COUNT(flats);
@@ -29,18 +70,18 @@ int img_init(void)
 
 // The engine uses offsets for records in the current level and the small
 // generated directories. The attract demo streams from the original lump.
-enum { Demo = RG_SNAPSHOT_CAPACITY + sizeof directory };
+enum { Demo = LEVEL_CAPACITY + sizeof directory };
 void img_read(uint32_t pos, void *out, uint32_t n)
 {
-    if (pos < RG_SNAPSHOT_CAPACITY) {
-        if (n > RG_SNAPSHOT_CAPACITY - pos) rg_fail(RG_BAD_ROM);
+    if (pos < LEVEL_CAPACITY) {
+        if (n > LEVEL_CAPACITY - pos) rg_fail(RG_BAD_ROM);
         memcpy(out, level_memory + pos, n);
     } else if (pos < Demo) {
         if (n > Demo - pos) rg_fail(RG_BAD_ROM);
-        memcpy(out, directory + (pos - RG_SNAPSHOT_CAPACITY), n);
+        memcpy(out, directory + (pos - LEVEL_CAPACITY), n);
     } else {
-        if (pos > Demo + SIZE_DEMO1 || n > Demo + SIZE_DEMO1 - pos) rg_fail(RG_BAD_ROM);
-        wad_read(OFFSET_DEMO1 + (pos - Demo), out, n);
+        if (pos > Demo + demo.size || n > Demo + demo.size - pos) rg_fail(RG_BAD_ROM);
+        wad_read(demo.offset + (pos - Demo), out, n);
     }
 }
 
@@ -55,7 +96,7 @@ int demo_get(int k, uint32_t *off, uint32_t *size)
 {
     if (k) return -1;
     *off = Demo;
-    *size = SIZE_DEMO1;
+    *size = demo.size;
     return 0;
 }
 
@@ -64,7 +105,7 @@ void pal_read(int pal, uint16_t *rgb565)
     if ((unsigned)pal >= DMC_PALETTE_COUNT) rg_fail(RG_BAD_ROM);
     for (unsigned i = 0; i < 256; i += 32) {
         uint8_t rgb[32][3];
-        wad_read(OFFSET_PLAYPAL + pal * 768 + 3 * i, rgb, sizeof rgb);
+        wad_read(palette + pal * 768 + 3 * i, rgb, sizeof rgb);
         for (unsigned j = 0; j < 32; ++j)
             rgb565[i+j] = ((rgb[j][0] & 248) << 8) | ((rgb[j][1] & 252) << 3) | (rgb[j][2] >> 3);
     }
@@ -91,7 +132,7 @@ uint8_t flat_avg(int flat)
 
 void flat_finale(uint32_t off, uint8_t *buf, uint32_t n)
 {
-    wad_read(OFFSET_FLOOR4_8 + off, buf, n);
+    wad_read(finale + off, buf, n);
 }
 
 int tex_count(void) { return COUNT(textures); }
@@ -131,13 +172,13 @@ void wad_wall(int tex, unsigned x, unsigned level, uint8_t *out)
     uint8_t pixels[128];
     unsigned height = t->height < 128 ? t->height : 128;
     for (const Layer *l = first; l < end; ++l) {
-        if (x - l->x >= l->width) continue;
+        if (x - l->x >= patch_info[l->patch].width) continue;
         if (only) { only = NULL; break; }
         only = l;
     }
     if (only) {
-        uint32_t pos = column(only->offset, x - only->x) + 3;
-        unsigned available = only->offset + only->size - pos;
+        uint32_t pos = column(walls[only->patch].offset, x - only->x) + 3;
+        unsigned available = walls[only->patch].offset + walls[only->patch].size - pos;
         unsigned n = available < height ? available : height;
         if (!level && n == (1u << t->log2_sh)) {
             wad_read(pos, out, n);
@@ -148,8 +189,8 @@ void wad_wall(int tex, unsigned x, unsigned level, uint8_t *out)
     } else {
         memset(pixels, 0, height);
         for (const Layer *l = first; l < end; ++l) {
-            if (x - l->x >= l->width) continue;
-            uint32_t pos = column(l->offset, x - l->x);
+            if (x - l->x >= patch_info[l->patch].width) continue;
+            uint32_t pos = column(walls[l->patch].offset, x - l->x);
             for (;;) {
                 uint8_t h[2];
                 wad_read(pos, h, 2);
@@ -202,8 +243,8 @@ void wad_posts(int masked, int id, unsigned x, uint8_t *out)
     const dmc_texent_t *t = &textures[id];
     for (unsigned i = 0; i < t->colinfo; ++i) {
         const Layer *l = &layers[t->data + i];
-        if (x - l->x < l->width) {
-            posts(column(l->offset, x - l->x), out);
+        if (x - l->x < patch_info[l->patch].width) {
+            posts(column(walls[l->patch].offset, x - l->x), out);
             return;
         }
     }

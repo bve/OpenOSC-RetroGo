@@ -58,7 +58,7 @@ Place any required BIOS files under `/openosc/games/bios`.
 
 The emulator cores use the directional pad for movement, F1/F2 for Start/Select and F3/F4 for A/B where supported. On Mega Drive and Genesis, F1/F2 are C/Start. In Retro-Go menus, **F1** or **MENU** confirms and **F2** goes back or cancels.
 
-During play, **hold MENU for half a second** to pause. Doom uses **MENU tap** for fire by default. The other cores leave it unbound. If assigned, a tap triggers once on release. Holding MENU to pause never triggers the assigned action.
+During play, **hold MENU for half a second** to pause. In Doom, **F3** toggles the automap and a **MENU** tap fires by default. The other cores leave the MENU tap unbound. If assigned, a tap triggers once on release. Holding MENU to pause never triggers the assigned action.
 
 Open **Controls / Button mapping** from the pause menu or press **F3** in the library or core list. Mappings are saved per core.
 

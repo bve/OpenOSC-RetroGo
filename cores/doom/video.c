@@ -2,10 +2,10 @@
 #include "doomdef.h"
 #include "fetch.h"
 #include "i_video.h"
-#include "lcd.h"
 #include "r_strip.h"
+#include "video.h"
 
-static uint16_t frame[LCD_H][LCD_W];
+uint16_t frame[LCD_H][LCD_W];
 
 const uint16_t *doom_frame(void)
 {
@@ -31,10 +31,12 @@ void pump_submit(const uint8_t *cols, int n)
 {
     if (n < 0 || n > (right + 1 - x) / repeat) rg_fail(RG_BAD_ROM);
     for (; n; --n, cols += height) {
-        for (int j = 0; j < height; ++j) {
-            uint16_t color = pump_lut[cols[j]];
-            frame[y + j][x] = color;
-            if (repeat == 2) frame[y + j][x + 1] = color;
+        if (repeat == 2) {
+            for (int j = 0; j < height; ++j)
+                frame[y + j][x] = frame[y + j][x + 1] = pump_lut[cols[j]];
+        } else {
+            for (int j = 0; j < height; ++j)
+                frame[y + j][x] = pump_lut[cols[j]];
         }
         x += repeat;
     }

@@ -5,10 +5,11 @@
 #include "doomdata.h"
 #include "p_mobj.h"
 #include "rec.h"
+#include "fetch.h"
 #include <string.h>
 
 typedef struct {
-    uint32_t offset[ML_BLOCKMAP], size[ML_BLOCKMAP];
+    uint16_t marker;
     uint16_t things, mutable_count, tag_count, clip_count, par;
     const uint16_t *mutable_sectors, *tags, *clip;
     dmc_plan_t plans[3];
@@ -16,12 +17,13 @@ typedef struct {
 #include "levels.h"
 
 static const Level *level;
+static Lump lumps[ML_BLOCKMAP];
 static unsigned used;
 
 static void *allocate(unsigned bytes)
 {
     bytes = (bytes + 3) & ~3u;
-    if (bytes > RG_SNAPSHOT_CAPACITY - used) rg_fail(RG_BAD_ROM);
+    if (bytes > LEVEL_CAPACITY - used) rg_fail(RG_BAD_ROM);
     used += bytes;
     return level_memory + used - bytes;
 }
@@ -33,8 +35,8 @@ static void *stream(unsigned id, unsigned bytes)
 }
 
 #define RECORDS(id, type, count) ((type *)stream(DMC_ST_##id, sizeof(type) * (count)))
-#define SIZE(lump) (level->size[ML_##lump - 1])
-#define READ(lump, i, dst) wad_read(level->offset[ML_##lump - 1] + (i) * sizeof(dst), &(dst), sizeof(dst))
+#define SIZE(lump) (lumps[ML_##lump - 1].size)
+#define READ(lump, i, dst) wad_read(lumps[ML_##lump - 1].offset + (i) * sizeof(dst), &(dst), sizeof(dst))
 
 static unsigned lookup(const char names[][8], unsigned count, const char name[8])
 {
@@ -105,19 +107,32 @@ static unsigned clamp_cell(int x, int length)
 static void group_lines(dmc_line_t *lines, dmc_sector_t *sectors)
 {
     dmc_secextra_t *extra = RECORDS(SECEXTRA, dmc_secextra_t, M.nsectors);
-    uint16_t *members = RECORDS(SECLINES, uint16_t, M.nlines * 2);
+    // Count each boundary once per sector, then fill its contiguous range
+    // in WAD order. This avoids scanning every line for every sector.
+    for (unsigned i = 0; i < M.nsectors; ++i) {
+        sectors[i].firstline = M.nseclines;
+        M.nseclines += sectors[i].linecount;
+        sectors[i].linecount = 0;
+    }
+    uint16_t *members = RECORDS(SECLINES, uint16_t, M.nseclines);
+    for (unsigned i = 0; i < M.nlines; ++i) {
+        const dmc_line_t *l = &lines[i];
+        dmc_sector_t *front = &sectors[l->front];
+        members[front->firstline + front->linecount++] = i;
+        if (l->back != DMC_NONE16 && l->back != l->front) {
+            dmc_sector_t *back = &sectors[l->back];
+            members[back->firstline + back->linecount++] = i;
+        }
+    }
     dmc_range_t *ranges = RECORDS(SNDADJ, dmc_range_t, M.nsectors);
     uint16_t *adj = allocate(4 * M.nlines);
     unsigned adjacent = 0;
     for (int s = 0; s < M.nsectors; ++s) {
         dmc_sector_t *sec = &sectors[s];
         int left = INT16_MAX, bottom = INT16_MAX, top = INT16_MIN, right = INT16_MIN;
-        sec->firstline = M.nseclines;
         ranges[s].first = adjacent;
-        for (int i = 0; i < M.nlines; ++i) {
-            const dmc_line_t *l = &lines[i];
-            if (l->front != s && l->back != s) continue;
-            members[M.nseclines++] = i;
+        for (unsigned i = 0; i < sec->linecount; ++i) {
+            const dmc_line_t *l = &lines[members[sec->firstline + i]];
             for (int end = 0; end < 2; ++end) {
                 int x = l->x1 + end * l->dx, y = l->y1 + end * l->dy;
                 if (x < left) left = x;
@@ -137,7 +152,6 @@ static void group_lines(dmc_line_t *lines, dmc_sector_t *sectors)
             if (!(l->flags & ML_SOUNDBLOCK)) adj[j] = other;
         }
         ranges[s].count = adjacent - ranges[s].first;
-        sec->linecount = M.nseclines - sec->firstline;
         extra[s] = (dmc_secextra_t){{
             clamp_cell(top - M.bmap_oy + 32, M.bmap_rows),
             clamp_cell(bottom - M.bmap_oy - 32, M.bmap_rows),
@@ -165,10 +179,9 @@ static void geometry(dmc_ssector_t *sub)
     dmc_linesides_t *pair = RECORDS(LINESIDES, dmc_linesides_t, M.nlines);
     dmc_seg_t *segs = RECORDS(SEGS, dmc_seg_t, M.nsegs);
     uint16_t *scroll = RECORDS(SPECIALS, uint16_t, M.nlines);
-    unsigned scratch = used;
     uint16_t *sector = allocate(2 * M.nsides);
     mapvertex_t *vertices = allocate(SIZE(VERTEXES));
-    wad_read(level->offset[ML_VERTEXES - 1], vertices, SIZE(VERTEXES));
+    wad_read(lumps[ML_VERTEXES - 1].offset, vertices, SIZE(VERTEXES));
     unsigned nverts = SIZE(VERTEXES) / sizeof(*vertices);
     for (unsigned i = 0; i < M.nsides; ++i) {
         mapsidedef_t s;
@@ -189,6 +202,8 @@ static void geometry(dmc_ssector_t *sub)
         lines[i] = (dmc_line_t){p.x, p.y, q.x - p.x, q.y - p.y, sector[a],
             b == DMC_NONE16 ? DMC_NONE16 : sector[b], l.flags, l.special,
             l.special ? tag_index(l.tag) : 0, l.special ? M.nspeclines++ : DMC_NONE8};
+        ++sectors[sector[a]].linecount;
+        if (b != DMC_NONE16 && sector[b] != sector[a]) ++sectors[sector[b]].linecount;
         if (l.special == 48) scroll[M.nscrollers++] = i;
         dmc_side_t *s = &sides[a];
         if (l.special && (switch_texture(s->top) || switch_texture(s->bottom) || switch_texture(s->mid)))
@@ -215,7 +230,7 @@ static void geometry(dmc_ssector_t *sub)
         dmc_line_t *l = &lines[line & DMC_SEG_LINE_MASK];
         sub[i] = (dmc_ssector_t){s.firstseg, s.numsegs, line & DMC_SEG_SIDE ? l->back : l->front};
     }
-    used = scratch;
+    used = (M.st[DMC_ST_SPECIALS] + 2 * M.nscrollers + 3) & ~3u;
     group_lines(lines, sectors);
 }
 
@@ -230,8 +245,8 @@ static void blockmap(void)
     if (!M.bmap_cols || !M.bmap_rows || (unsigned)M.bmap_cols * M.bmap_rows > SIZE(BLOCKMAP) / 2)
         rg_fail(RG_BAD_ROM);
     unsigned n = SIZE(BLOCKMAP) - sizeof header;
-    wad_read(level->offset[ML_BLOCKMAP - 1] + sizeof header, stream(DMC_ST_BLOCKMAP, n), n);
-    wad_read(level->offset[ML_REJECT - 1], stream(DMC_ST_REJECT, SIZE(REJECT)), SIZE(REJECT));
+    wad_read(lumps[ML_BLOCKMAP - 1].offset + sizeof header, stream(DMC_ST_BLOCKMAP, n), n);
+    wad_read(lumps[ML_REJECT - 1].offset, stream(DMC_ST_REJECT, SIZE(REJECT)), SIZE(REJECT));
 }
 
 static int node_side(const dmc_node_t *node, int x, int y)
@@ -320,6 +335,7 @@ static void objects(const dmc_node_t *nodes, const dmc_ssector_t *sub)
         ++count;
     }
     if (count != M.nthings) rg_fail(RG_BAD_ROM);
+    used = (M.st[DMC_ST_TELEDEST] + M.nteledest * sizeof(*dest) + 3) & ~3u;
     uint16_t *clip = RECORDS(ZCLIP, uint16_t, level->clip_count + 1);
     clip[0] = level->clip_count;
     memcpy(clip + 1, level->clip, 2 * level->clip_count);
@@ -332,13 +348,21 @@ int map_find(int episode, int map)
     return episode == 1 && map >= 1 && map <= (int)COUNT(levels) ? map - 1 : -1;
 }
 
+const dmc_plan_t *level_plan(unsigned map, unsigned skill)
+{
+    if (!map || map > COUNT(levels) || skill > sk_hard) return NULL;
+    return &levels[map - 1].plans[DMC_SKILL_GROUP(skill)];
+}
+
 void map_load(int k, int g)
 {
     if ((unsigned)k >= COUNT(levels) || (unsigned)g >= 3) rg_fail(RG_BAD_ROM);
     level = &levels[k];
-    wad_cache_limit(RG_SNAPSHOT_CAPACITY);
+    wad_cache_limit(LEVEL_CAPACITY);
+    for (unsigned i = 0; i < ML_BLOCKMAP; ++i)
+        lumps[i] = wad_lump(level->marker + i + 1);
     used = 0;
-    memset(level_memory, 0, RG_SNAPSHOT_CAPACITY);
+    memset(level_memory, 0, LEVEL_CAPACITY);
     M = (dmc_map_t){
         .episode = 1, .map = k + 1, .next = k == 7 ? 0 : k == 8 ? 4 : k + 2, .secret_next = 9,
         .sky = SKY_ID, .par_seconds = level->par, .name_string = DMC_STR_HUSTR_E1M1 + k,
@@ -348,6 +372,8 @@ void map_load(int k, int g)
         .nthings = level->things, .nmutable = level->mutable_count, .ntags = level->tag_count,
         .plan = level->plans[g]
     };
+    // Retro-Go has dedicated storage for decoded flats on every map.
+    M.plan.k = FLAT_SLOTS_MAX;
     M.root = M.nnodes - 1;
     blockmap();
     translations();

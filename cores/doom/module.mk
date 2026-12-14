@@ -25,7 +25,7 @@ doom_sources := $(wildcard cores/doom/*.c) \
                  $(wildcard $(DOOM_ENGINE)/*.c)) \
     $(wildcard $(DOOM_PORT)/render/*.c $(DOOM_PORT)/obj/*.c) \
     $(addprefix $(DOOM_PORT)/data/,crc32.c fetch.c rec.c) \
-    $(addprefix $(DOOM_PORT)/game/,fe_glue.c l_menu.c l_wi.c l_finale.c) \
+    $(addprefix $(DOOM_PORT)/game/,fe_glue.c g_save.c l_menu.c l_wi.c l_finale.c) \
     $(DOOM_PORT)/math/trig.c $(addprefix $(DOOM_DIR)/gen/,info.c trig_tables.c view.c)
 doom_flags := -Os -std=gnu11 -fwrapv -fsigned-char -DRG_WAD -DPLAT_HOST -DR_FRAME_HOST=16384 \
     -Icores/doom $(addprefix -I$(DOOM_DIR)/,engine platform gen) \
@@ -33,7 +33,9 @@ doom_flags := -Os -std=gnu11 -fwrapv -fsigned-char -DRG_WAD -DPLAT_HOST -DR_FRAM
 
 # The linker discards .ARM.exidx. Resolve its newlib setjmp personality
 # reference without pulling unwinding and process termination into the core.
-$(BUILD)/modules/doom/module.elf: private LINK += -Wl,--defsym=__aeabi_unwind_cpp_pr0=0
+$(BUILD)/modules/doom/%.o: private MODULE_FLAGS += -flto
+$(BUILD)/modules/doom/module.elf: private LINK += -Os -flto -Wl,--defsym=__aeabi_unwind_cpp_pr0=0 \
+    -Wl,-u,rg_open,-u,rg_run,-u,rg_save,-u,rg_load
 
 $(DOOM_DIR)/smoke: cores/doom/tests/smoke.c $(doom_sources) cores/doom/module.mk include/retrogo/core.h \
                    $(wildcard cores/doom/*.h $(DOOM_DIR)/*/*.h $(DOOM_PORT)/*/*.h)
@@ -51,4 +53,7 @@ doom-test: $(DOOM_DIR)/smoke $(DOOM_DIR)/controls $(BUILD)/dist/doom.rgc
 	$(DOOM_DIR)/smoke "$(DOOM_WAD)" play
 	$(DOOM_DIR)/smoke "$(DOOM_WAD)" maps
 	$(DOOM_DIR)/smoke "$(DOOM_WAD)" demo
+	$(DOOM_DIR)/smoke "$(DOOM_WAD)" saves
+	$(DOOM_DIR)/smoke "$(DOOM_WAD)" write "$(DOOM_DIR)/test.state"
+	$(DOOM_DIR)/smoke "$(DOOM_WAD)" restore "$(DOOM_DIR)/test.state"
 endif

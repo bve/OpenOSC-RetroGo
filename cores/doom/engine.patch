@@ -32,19 +32,23 @@
                  turbodetected[i] = false;
 --- a/engine/m_menu.c
 +++ b/engine/m_menu.c
-@@ -289,3 +289,4 @@
+@@ -289,5 +289,7 @@
  {
 -    [MENU_MAIN] = {main_end, -1, MainMenu, M_DrawMainMenu, 97,64},
 +    // Only New Game is available. Retro-Go owns pause and exit.
 +    [MENU_MAIN] = {1, -1, MainMenu, M_DrawMainMenu, 97,64},
      // no episode page: back to the main menu
+-    [MENU_NEW] = {newg_end, MENU_MAIN, NewGameMenu, M_DrawNewGame, 48,63},
++    // The object store cannot respawn monsters on Nightmare.
++    [MENU_NEW] = {violence + 1, MENU_MAIN, NewGameMenu, M_DrawNewGame, 48,63},
+     [MENU_OPTIONS] = {opt_end, MENU_MAIN, OptionsMenu, M_DrawOptions, 60,37},
 --- a/port/game/fe_glue.c
 +++ b/port/game/fe_glue.c
-@@ -12,2 +12,4 @@
-
-+// Use low detail and the meter automap stubs.
-+#define DMC_FW 1
- #include <string.h>
+@@ -35,3 +35,3 @@
+-#ifdef DMC_FW
++#if defined(DMC_FW) || defined(RG_WAD)
+ int detailLevel = 1;  // low detail, the meter's view
+ #else
 --- a/port/obj/things.h
 +++ b/port/obj/things.h
 @@ -180,4 +180,5 @@
@@ -241,3 +245,119 @@
 +#endif
 +
  unsigned map_tagindex(int value)
+--- a/port/game/g_save.c
++++ b/port/game/g_save.c
+@@ -73,4 +73,5 @@
+ _Static_assert(GLOBALS_BYTES <= SAVE_BUFBYTES, "the globals block fits the work buffer");
+
++#ifndef RG_WAD
+ // ---- SAVE.DAT
+
+@@ -159,4 +160,6 @@
+ }
+
++#endif
++
+ // Object pointers of the player record as handles and back. The attacker of the previous
+ // level is O_DETACHED (port/obj/things.h).
+@@ -207,4 +210,25 @@
+ }
+
++#ifdef RG_WAD
++// Retro-Go stores the globals and level arena in its own snapshot buffer.
++#include "adapter.h"
++
++unsigned doom_globals_size(void) { return GLOBALS_BYTES; }
++
++void doom_save_globals(void *dst)
++{
++    memset(SAVE_BUF, 0, GLOBALS_BYTES);
++    gather(SAVE_BUF);
++    memcpy(dst, SAVE_BUF, GLOBALS_BYTES);
++}
++
++void doom_load_globals(const void *src)
++{
++    scatter(src, DMC_SF_EXACT);
++    wipegamestate = oldgamestate = GS_LEVEL;
++    D_ResetTics();
++    R_PaletteChanged();
++}
++#else
+ // The creation order: entry i of the pages, then of the drop slots
+ static uint32_t order_count(void)
+@@ -362,2 +386,3 @@
+     return SAVE_OK;
+ }
++#endif
+--- a/port/data/fetch.h
++++ b/port/data/fetch.h
+@@ -74,5 +74,5 @@
+ // ---- flats (global ids), K slots of 32x32
+
+-#define FLAT_SLOTS_MAX 4
++#define FLAT_SLOTS_MAX 10
+
+ int flat_count(void);
+--- a/engine/st_stuff.c
++++ b/engine/st_stuff.c
+@@ -529,4 +529,28 @@
+ //  dead > evil grin > turned head > straight ahead
+ //
++#include "hud.h"
++static int lastattackdown = -1;
++static int priority;
++
++void doom_face_save(DoomFace *face)
++{
++    face->index = st_faceindex;
++    face->count = st_facecount;
++    face->priority = priority;
++    face->lastattack = lastattackdown;
++    face->health = st_oldhealth;
++    memcpy(face->owned, oldweaponsowned, sizeof oldweaponsowned);
++}
++
++void doom_face_load(const DoomFace *face)
++{
++    st_faceindex = face->index;
++    st_facecount = face->count;
++    priority = face->priority;
++    lastattackdown = face->lastattack;
++    st_oldhealth = face->health;
++    memcpy(oldweaponsowned, face->owned, sizeof oldweaponsowned);
++}
++
+ void ST_updateFaceWidget(void)
+ {
+@@ -534,5 +558,3 @@
+     angle_t	badguyangle;
+     angle_t	diffang;
+-    static int	lastattackdown = -1;
+-    static int	priority = 0;
+     boolean	doevilgrin;
+--- a/engine/hu_stuff.c
++++ b/engine/hu_stuff.c
+@@ -255,4 +255,22 @@
+ }
+
++#include "hud.h"
++
++void doom_message_save(DoomMessage *message)
++{
++    if (message_on) {
++        message->remaining = message_counter;
++        memcpy(message->text, w_message.l[w_message.cl].l, sizeof message->text);
++    }
++}
++
++void doom_message_load(DoomMessage *message)
++{
++    message_counter = message->remaining;
++    message_on = message_counter > 0;
++    if (message_on)
++        HUlib_addMessageToSText(&w_message, NULL, message->text);
++}
++
+ void HU_Ticker(void)
+ {

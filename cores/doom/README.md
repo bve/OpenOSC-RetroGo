@@ -15,9 +15,9 @@ Play Episode 1 on the ZT703S and ZT706S. The core supports only the original Doo
 2. Select `DOOM1.WAD` and press **F1** to launch.
 3. At the title screen, press **F1** to open the menu and **F1** again to select **New Game**. Choose a difficulty with **Up/Down** and press **F1** to start.
 
-Nightmare appears in the menu but is unavailable. The core does not support saves, audio or the automap.
+The core supports the first four difficulty settings. Audio and Nightmare mode are unavailable.
 
-## Controls
+## Default Controls
 
 | Default button | In Doom | Button mapping |
 | --- | --- | --- |
@@ -26,13 +26,20 @@ Nightmare appears in the menu but is unavailable. The core does not support save
 | AUTO / HOLD | Strafe left / right | L / R |
 | F1 | Open the game menu or confirm | Start |
 | F2 | Use or go back | Select |
+| F3 | Toggle the automap | Y |
 | F4 | Hold to run or go back | B |
 | Tap MENU | Fire once on release or confirm | A |
 | MODE | Cycle weapons | X |
 
-Hold **MENU** for half a second to pause Retro-Go without triggering the tap action. Saved mappings override the defaults.
+Hold **MENU** for half a second to pause Retro-Go without triggering the tap action.
 
-To fire with **F3**, open **Controls / Button mapping** from the pause menu. Select **A**, press **F1** to edit, **F3** to assign and **F1** to save. On the action list, **F4** restores all Doom defaults.
+The automap follows the player and shows explored areas with north at the top. Gameplay continues while the map is open.
+
+## Save and load
+
+During a level, hold **MENU** and select **Save state**. Each save replaces the previous state for that WAD. To continue after restarting, launch the same WAD, hold **MENU** at the title screen and select **Load state**, then **Resume**.
+
+Doom uses manual save states. **Save cartridge** and automatic cartridge saves do not apply.
 
 ## Build
 

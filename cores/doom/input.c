@@ -12,6 +12,13 @@ volatile pad_t dmc_pad;
 int II_PadAxis(int v, int max) { return 0; }
 
 static uint32_t held;
+static int pressed[RG_ACTION_COUNT];
+
+void doom_reset_buttons(void)
+{
+    held = 0;
+    for (unsigned i = 0; i < RG_ACTION_COUNT; ++i) pressed[i] = 0;
+}
 
 void doom_buttons(uint32_t buttons)
 {
@@ -35,7 +42,7 @@ static int action_key(unsigned action)
     static const int keys[RG_ACTION_COUNT] = {
         [RG_UP] = KEY_UPARROW, [RG_DOWN] = KEY_DOWNARROW,
         [RG_LEFT] = KEY_LEFTARROW, [RG_RIGHT] = KEY_RIGHTARROW,
-        [RG_A] = KEY_FIRE, [RG_B] = KEY_RSHIFT,
+        [RG_Y] = KEY_TAB, [RG_A] = KEY_FIRE, [RG_B] = KEY_RSHIFT,
         [RG_START] = KEY_ESCAPE, [RG_SELECT] = KEY_USE,
         [RG_L] = KEY_STRAFE_L, [RG_R] = KEY_STRAFE_R
     };
@@ -54,7 +61,6 @@ static int action_key(unsigned action)
 void I_StartTic(void)
 {
     // Release the key we originally sent even if that press changed menus.
-    static int pressed[RG_ACTION_COUNT];
     for (unsigned i = 0; i < RG_ACTION_COUNT; ++i) {
         int down = !!(held & (1u << i));
         if (down == !!pressed[i]) continue;

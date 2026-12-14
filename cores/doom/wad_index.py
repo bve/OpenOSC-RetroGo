@@ -42,37 +42,38 @@ def graphics(ctx, maps, out):
     index = bytearray()
     entries = []
     for name, data, count in sections:
-        entries.append(f"[DMC_SECT_{name}] = {{RG_SNAPSHOT_CAPACITY + {len(index)},"
+        entries.append(f"[DMC_SECT_{name}] = {{LEVEL_CAPACITY + {len(index)},"
                        f"{len(data)},{count}}}")
         index.extend(data)
     text = table("uint8_t", "directory", index)
     text += table("img_sect_t", "sections", entries)
-    text += table("uint32_t", "patches", (wad.lumps[i][1] for i in ids))
+    text += table("uint16_t", "patch_ids", ids)
     sprites_range = range(wad.num("S_START") + 1, wad.num("S_END"))
     half = (int(i in sprites_range or wad.name(i) in cfg["ui_half"]) for i in ids)
     text += table("uint8_t", "half_width", half)
-    text += table("uint32_t", "flats", (wad.lumps[wad.num(n)][1] for n in flats))
-    # Resolve PNAMES references once. Pixel columns stay in their WAD lumps.
-    layers, textures = [], []
+    text += table("uint16_t", "flat_ids", (wad.num(n) for n in flats))
+    # The core reads the layer coordinates from TEXTURE1 at startup.
+    textures, patches = [], {}
+    layers = 0
     for v in order:
         t = ctx.ts.list[v]
-        base = int(v in masked)
-        levels = int(v in opaque)
-        if levels and not base and v != sky:
-            levels = min(2, pack.TX.max_levels(t, 0))
-        flags = (base << fmt.TF_BASE_SHIFT) | (fmt.TF_MASKED if base else 0)
         if v in masked and ctx.ts.multi_patch_masked_columns(t):
             raise ValueError(f"Composite masked texture {t.name}")
-        textures.append(array([len(layers), t.width, t.height, flags, t.log2_sh,
-                               t.log2_w, levels, len(t.patches)]))
-        for x, y, i in t.patches:
-            _, pos, size = wad.lumps[i]
-            layers.append(array([pos, size, x, y, ctx.ts.pic(i).width]))
-    text += table("Layer", "layers", layers)
-    text += table("dmc_texent_t", "textures", textures)
-    for name in ("PLAYPAL", "COLORMAP", "DEMO1", pack.FINALE_DEFAULT):
-        _, pos, size = wad.lumps[wad.num(name)]
-        text += f"#define OFFSET_{name} {pos}u\n#define SIZE_{name} {size}u\n"
+        levels = int(v in opaque)
+        if levels and v not in masked and v != sky:
+            levels = min(2, pack.TX.max_levels(t, 0))
+        textures.append(array((v, int(v in masked), levels)))
+        layers += len(t.patches)
+        for _, _, i in t.patches:
+            patches[i] = ctx.ts.pic(i).width
+    text += table("Texture", "texture_ids", textures)
+    pnames = wadread.parse_pnames(wad.lump("PNAMES"))
+    patch_ids = map(wad.num, pnames)
+    text += table("Patch", "patch_info", (f"[{i}] = {{{n},{patches[n]}}}"
+                  for i, n in enumerate(patch_ids) if n in patches))
+    text += f"#define LAYER_COUNT {layers}\n"
+    for name in ("PLAYPAL", "COLORMAP", "DEMO1", "TEXTURE1", pack.FINALE_DEFAULT):
+        text += f"#define LUMP_{name} {wad.num(name)}\n"
     write_if_changed(str(out / "graphics.h"), text)
     return order, flats, order.index(sky)
 
@@ -89,10 +90,7 @@ def levels(ctx, maps, order, flats, sky, out):
     for m in maps:
         n = int(m.name[3])
         plans, _ = plan.plan_map(ctx.layout, m)
-        start = ctx.wad.num(m.name) + 1
-        lumps = ctx.wad.lumps[start:start + len(wadread.MAP_LUMPS)]
-        fields = [array([pos for _, pos, _ in lumps]), array([size for _, _, size in lumps]),
-                  len(m.things), len(m.mutable), len(m.tags), len(m.zclip),
+        fields = [ctx.wad.num(m.name), len(m.things), len(m.mutable), len(m.tags), len(m.zclip),
                   pack.par_seconds(ctx.up, ctx.deh, 1, n)]
         for label, values in (("mutable", m.mutable), ("tags", m.tags), ("clip", m.zclip)):
             key = f"{label}_{n}"
