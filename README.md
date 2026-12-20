@@ -38,7 +38,7 @@ If the library finds multiple emulators for a file, use **Up/Down** and **F1** t
 | `sms.rgc` | Master System, Game Gear, SG-1000, and ColecoVision | `.sms`, `.gg`, `.sg`, `.col` |
 | `tama.rgc` | Tamagotchi P1 | `.tama` |
 | `tgbdual.rgc` | Game Boy and Game Boy Color (TGB Dual) | `.gb`, `.gbc` |
-| `videopac.rgc` | Videopac and OdysseyÂ² | `.o2`, `.videopac` |
+| `videopac.rgc` | Videopac and Odyssey² | `.o2`, `.videopac` |
 | `wsv.rgc` | Watara Supervision | `.wsv`, `.sv` |
 
 Place any required BIOS files under `/openosc/games/bios`.
@@ -50,7 +50,7 @@ Place any required BIOS files under `/openosc/games/bios`.
 | MSX | `msx.rom` (32 KiB) |
 | MSX2 | `msx2.rom` (32 KiB), `msx2-ext.rom` (16 KiB), and `msx-disk.rom` (16 KiB) for disks |
 | MSX2+ | `msx2plus.rom` (32 KiB) and `msx2plus-ext.rom` (16 KiB) |
-| Videopac and OdysseyÂ² | `odyssey2.rom` (1 KiB) and `odyssey2-vdc.bin` (512 bytes) |
+| Videopac and Odyssey² | `odyssey2.rom` (1 KiB) and `odyssey2-vdc.bin` (512 bytes) |
 | Philips Videopac+ | A compatible G7400 BIOS as `odyssey2.rom`, plus `odyssey2-vdc.bin` and `videopac-vpp.bin` (2.5 KiB) |
 
 ## Play and save
@@ -78,6 +78,8 @@ Install the matching runtime and `gb.rgc` together. Select **gb** and check for 
 Disconnect measurement leads. Use a powered speaker with an AC-coupled line input and start at low speaker volume. The generator is a signal output with a DC offset. Never drive headphones or a passive speaker directly.
 
 Press **F2** in the library, select **Generator audio** and press **MENU**. This output defaults to Off and remembers the selection. With it On, press **F3** on that row to hear two short tones independent of the game. The DAC check reads back conversion codes. Only listening tests the external connection. Return with **F2** and start a game. Pausing stops game output. The generator option is hidden on ZT706S because PA6 serves the power key.
+
+With **Generator audio** enabled, the ZT703S keeps its DAC at the midpoint during silence in the library and pause menu. This gives a connected amplifier a stable input and can reduce hum. Select **Off** to release the output.
 
 ### USB audio and volume
 

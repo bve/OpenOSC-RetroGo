@@ -198,6 +198,7 @@ private:
     bool testingGenerator_ = false;
     bool toneHigh_ = false, toneLow_ = false;
     uint32_t toneStarted_ = 0;
+    void serviceMenuAudio();
 #endif
     bool producedPcm_ = false;
     uint32_t lastGamePresentMs_ = 0;
@@ -513,6 +514,7 @@ void App::launch() {
 }
 
 void App::resume() {
+    audioQuiet();
     if (generatorEnabled_ && core_.info().abi >= 4) {
         generatorPlaying_ = audioStart();
         if (!generatorPlaying_) {
@@ -536,7 +538,7 @@ void App::resume() {
 }
 
 void App::stopGameAudio() {
-    audioStop();
+    audioQuiet();
     generatorPlaying_ = false;
     audioLead_ = UsbPcmLead;
     usbPcmReset();
@@ -563,6 +565,7 @@ void App::finish(Exit exit, bool preserve) {
 }
 
 void App::leave(Exit exit) {
+    audioStop();
     if (!fs_.unmount()) {
         notice_ = "Storage sync failed. Retry before leaving.";
         return;
@@ -669,10 +672,23 @@ void App::openSettings(Page parent) {
     page_ = Page::Settings;
 }
 
+#if OPENOSC_BOARD == 703
+void App::serviceMenuAudio() {
+    // When enabled, drive midscale while idle instead of floating the AUX input.
+    if (!generatorEnabled_ || testingGenerator_) return;
+    if (!audioRunning() && !audioStart()) {
+        generatorEnabled_ = false;
+        notice_ = "Generator unavailable. Check Settings.";
+        redraw_ = true;
+        return;
+    }
+}
+#endif
+
 void App::settingsKeys(uint32_t keys) {
 #if OPENOSC_BOARD == 703
     if (testingGenerator_) {
-        audioStop();
+        audioQuiet();
         testingGenerator_ = false;
     }
 #endif
@@ -684,13 +700,16 @@ void App::settingsKeys(uint32_t keys) {
     if (settingChoice_ == GeneratorAudio && (keys & Keypad::F3)) {
         if (!generatorEnabled_) {
             notice_ = "Press MENU to enable generator audio first.";
-        } else if (audioStartTestTone()) {
+        } else {
+            audioQuiet();
+            if (!audioStartTestTone()) {
+                notice_ = "Could not start generator test.";
+                return;
+            }
             toneStarted_ = Board::milliseconds();
             toneHigh_ = toneLow_ = false;
             testingGenerator_ = true;
             notice_ = "Testing generator output...";
-        } else {
-            notice_ = "Could not start generator test.";
         }
         return;
     }
@@ -708,6 +727,7 @@ void App::settingsKeys(uint32_t keys) {
             return;
         }
         generatorEnabled_ = !generatorEnabled_;
+        if (!generatorEnabled_) audioStop();
         if (!ready_ || GeneratorSetting().save(generatorEnabled_) != SaveStatus::Ok)
             notice_ = "Not saved. Check setting after restart.";
         else
@@ -778,6 +798,7 @@ void App::clockKeys(uint32_t keys) {
 
     // Match OpenOSC's USB clock policy. The emulator is paused; detach the
     // host before retiming and use the actual clock after any recovery.
+    audioStop();
     if (usbReady_) usbAudioStop();
     usbReady_ = usbStreaming_ = false;
     clock_.stop();
@@ -944,7 +965,8 @@ void App::poll(uint32_t now) {
         toneLow_ |= code <= 2016;
         const bool drained = audioQueued() == 0;
         if (drained || now - toneStarted_ >= 500) {
-            audioStop();
+            if (drained) audioQuiet();
+            else audioStop();
             testingGenerator_ = false;
             notice_ = !drained ? "DAC timer stalled. Restart Retro-Go." :
                       toneHigh_ && toneLow_ ? "DAC data OK. F3 repeats both tones." :
@@ -1042,6 +1064,9 @@ void App::run() {
             (previousVoltage != battery_.state().millivolts || previouslyMeasured != battery_.state().measured))
             redraw_ = true;
         poll(now);
+#if OPENOSC_BOARD == 703
+        if (page_ != Page::Playing) serviceMenuAudio();
+#endif
         if (redraw_ && page_ != Page::Playing) render();
         Board::delay(1);
     }
