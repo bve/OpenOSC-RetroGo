@@ -81,6 +81,14 @@ Press **F2** in the library, select **Generator audio** and press **MENU**. This
 
 With **Generator audio** enabled, the ZT703S keeps its DAC at the midpoint during silence in the library and pause menu. This gives a connected amplifier a stable input and can reduce hum. Select **Off** to release the output.
 
+### Menu music on ZT703S
+
+With **Generator audio** enabled, the library and pause menu play *Quiet Harbour*, a one-minute piano loop generated on the device. It uses only the analog output. Starting or resuming a game clears the menu samples. USB capture stays silent in menus.
+
+- In the library or pause menu, **AUTO RANGE** and **HOLD SAVE** adjust the menu level independently of the game.
+- In **Settings > Menu music**, use Left/Right and press **MENU** to save the level. It starts at 40%. Use **0%** to silence the music while keeping the DAC at its midpoint.
+- The **F3** test tones use a fixed level even at 0%.
+
 ### USB audio and volume
 
 Use **CPU clock / 200 MHz** and a USB data cable. Open **Zoyi RetroGo Audio** as a mono 16-bit, 16 kHz recording input. On Windows, run `mmsys.cpl`, open **Recording**, select the device, then use **Properties > Listen > Listen to this device** and select your speakers. **Ready** means the device has initialized. **Streaming** means the host selected the stream. Menus and silent cores send silence. Changing to another CPU speed disconnects USB audio.

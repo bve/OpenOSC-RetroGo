@@ -252,5 +252,9 @@ $(BUILD)/tests/gb-sram-clock: tests/gb_sram_clock.c $(gb_sources)
 	$(HOST_CC) -std=gnu11 -O2 -fno-strict-aliasing -Iinclude -Icores/gb $^ -lm -o $@
 
 .PHONY: audio-check
-audio-check: $(addprefix $(BUILD)/tests/,gb-apu generator-output usb-class usb-pcm game-volume checkpoint gb-sram-clock)
+audio-check: $(addprefix $(BUILD)/tests/,menu-music gb-apu generator-output usb-class usb-pcm game-volume checkpoint gb-sram-clock)
 	@set -e; for test in $^; do "$$test"; done
+
+$(BUILD)/tests/menu-music: tests/menu_music_test.cpp src/menu_music.cpp src/audio_output.cpp include/retrogo/menu_music.hpp include/retrogo/audio_output.hpp
+	@mkdir -p $(@D)
+	$(HOST_CXX) -std=c++17 -O2 -DRETROGO_AUDIO_TEST -Iinclude $(filter %.cpp,$^) -o $@
