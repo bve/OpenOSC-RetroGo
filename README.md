@@ -57,7 +57,7 @@ Place any required BIOS files under `/openosc/games/bios`.
 
 The directional pad handles movement by default. F1/F2 are Start/Select, and F3/F4 are A/B. On Mega Drive and Genesis, F1/F2 are C/Start. Hold **MENU** for half a second to pause. In menus, **MENU** or F1 confirms and F2 goes back or cancels.
 
-Choose **Controls / Button mapping** from the pause menu or press F3 in the library to edit the selected core's bindings. Select an action, press **MENU**, then press the physical key you want to assign. **AUTO**, **HOLD**, and **MODE** can be assigned to any action supported by the core. Press **MENU** to confirm the new binding or F2 to cancel at the confirmation screen. On a conflict the two actions exchange their bindings. If the selected action was unbound, the other action becomes unbound. Use F3 to clear a binding and F4 to restore the defaults.
+Choose **Controls / Button mapping** from the pause menu or press F3 in the library to edit the selected core's bindings. Select an action, press **MENU**, then press the physical key you want to assign. **MODE** can be mapped to game actions. **AUTO** and **HOLD** can also be mapped on cores without audio support. Press **MENU** to confirm the new binding or F2 to cancel at the confirmation screen. On a conflict the two actions exchange their bindings. If the selected action was unbound, the other action becomes unbound. Use F3 to clear a binding and F4 to restore the defaults.
 
 Press **F2** in the library or select **Settings** in the pause menu to adjust the display or CPU clock. Under **Brightness**, use Left and Right to preview levels from 10% to 100% and **MENU** to save your choice. The menu header shows the estimated battery charge and voltage.
 
@@ -67,7 +67,39 @@ Cores with battery-backed SRAM load it when you open a game. Use **Save cartridg
 
 Hold the power button for two seconds to shut down from a game or menu. Retro-Go saves cartridge data and flushes storage before switching off.
 
-Audio output is disabled.
+## Game Boy audio
+
+**Hardware testing is limited to the ZT703S. Every other device, including the ZT706S, requires independent hardware validation.**
+
+Install the matching runtime and `gb.rgc` together. Select **gb** and check for **Game audio / Available**. The core supplies mono PCM at 16,384 Hz. Older modules (ABI 1-3) keep their two-argument entry point and run silently. Other cores do not supply PCM.
+
+### Generator output on ZT703S
+
+Disconnect measurement leads. Use a powered speaker with an AC-coupled line input and start at low speaker volume. The generator is a signal output with a DC offset. Never drive headphones or a passive speaker directly.
+
+Press **F2** in the library, select **Generator audio** and press **MENU**. This output defaults to Off and remembers the selection. With it On, press **F3** on that row to hear two short tones independent of the game. The DAC check reads back conversion codes. Only listening tests the external connection. Return with **F2** and start a game. Pausing stops game output. The generator option is hidden on ZT706S because PA6 serves the power key.
+
+With **Generator audio** enabled, the ZT703S keeps its DAC at the midpoint during silence in the library and pause menu. This gives a connected amplifier a stable input and can reduce hum. Select **Off** to release the output.
+
+### Menu music on ZT703S
+
+With **Generator audio** enabled, the library and pause menu play *Quiet Harbour*, a one-minute piano loop generated on the device. It uses only the analog output. Starting or resuming a game clears the menu samples. USB capture stays silent in menus.
+
+- In the library or pause menu, **AUTO RANGE** and **HOLD SAVE** adjust the menu level independently of the game.
+- In **Settings > Menu music**, use Left/Right and press **MENU** to save the level. It starts at 40%. Use **0%** to silence the music while keeping the DAC at its midpoint.
+- The **F3** test tones use a fixed level even at 0%.
+
+### USB audio and volume
+
+Use **CPU clock / 200 MHz** and a USB data cable. Open **Zoyi RetroGo Audio** as a mono 16-bit, 16 kHz recording input. On Windows, run `mmsys.cpl`, open **Recording**, select the device, then use **Properties > Listen > Listen to this device** and select your speakers. **Ready** means the device has initialized. **Streaming** means the host selected the stream. Menus and silent cores send silence. Changing to another CPU speed disconnects USB audio.
+
+In a game with audio support, **AUTO RANGE** lowers and **HOLD SAVE** raises both outputs in 10% steps. These keys are reserved even when no output is listening. The two test tones bypass game volume.
+
+### Playback under load
+
+The player can skip a display refresh when it falls behind. Frequent ROM bank changes and slow flash operations can still cause clicks. During audio playback, periodic cartridge saves spread the work across frames. Manual saves, save states and exit can still block. Leave time for writes to finish before powering off.
+
+Run `make audio-check OPENOSC=../OpenOSC` for native regression tests. To exercise the core with a local game, run `python3 tests/gb_audio_host.py --rom /path/to/game.gb`. Neither check validates USB enumeration, physical audio levels or real-time performance on a board.
 
 ## Build locally
 
