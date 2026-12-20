@@ -38,7 +38,7 @@ If the library finds multiple emulators for a file, use **Up/Down** and **F1** t
 | `sms.rgc` | Master System, Game Gear, SG-1000, and ColecoVision | `.sms`, `.gg`, `.sg`, `.col` |
 | `tama.rgc` | Tamagotchi P1 | `.tama` |
 | `tgbdual.rgc` | Game Boy and Game Boy Color (TGB Dual) | `.gb`, `.gbc` |
-| `videopac.rgc` | Videopac and Odyssey² | `.o2`, `.videopac` |
+| `videopac.rgc` | Videopac and OdysseyÂ² | `.o2`, `.videopac` |
 | `wsv.rgc` | Watara Supervision | `.wsv`, `.sv` |
 
 Place any required BIOS files under `/openosc/games/bios`.
@@ -50,7 +50,7 @@ Place any required BIOS files under `/openosc/games/bios`.
 | MSX | `msx.rom` (32 KiB) |
 | MSX2 | `msx2.rom` (32 KiB), `msx2-ext.rom` (16 KiB), and `msx-disk.rom` (16 KiB) for disks |
 | MSX2+ | `msx2plus.rom` (32 KiB) and `msx2plus-ext.rom` (16 KiB) |
-| Videopac and Odyssey² | `odyssey2.rom` (1 KiB) and `odyssey2-vdc.bin` (512 bytes) |
+| Videopac and OdysseyÂ² | `odyssey2.rom` (1 KiB) and `odyssey2-vdc.bin` (512 bytes) |
 | Philips Videopac+ | A compatible G7400 BIOS as `odyssey2.rom`, plus `odyssey2-vdc.bin` and `videopac-vpp.bin` (2.5 KiB) |
 
 ## Play and save
@@ -84,6 +84,10 @@ Press **F2** in the library, select **Generator audio** and press **MENU**. This
 Use **CPU clock / 200 MHz** and a USB data cable. Open **Zoyi RetroGo Audio** as a mono 16-bit, 16 kHz recording input. On Windows, run `mmsys.cpl`, open **Recording**, select the device, then use **Properties > Listen > Listen to this device** and select your speakers. **Ready** means the device has initialized. **Streaming** means the host selected the stream. Menus and silent cores send silence. Changing to another CPU speed disconnects USB audio.
 
 In a game with audio support, **AUTO RANGE** lowers and **HOLD SAVE** raises both outputs in 10% steps. These keys are reserved even when no output is listening. The two test tones bypass game volume.
+
+### Playback under load
+
+The player can skip a display refresh when it falls behind. Frequent ROM bank changes and slow flash operations can still cause clicks. During audio playback, periodic cartridge saves spread the work across frames. Manual saves, save states and exit can still block. Leave time for writes to finish before powering off.
 
 Run `make audio-check OPENOSC=../OpenOSC` for native regression tests. To exercise the core with a local game, run `python3 tests/gb_audio_host.py --rom /path/to/game.gb`. Neither check validates USB enumeration, physical audio levels or real-time performance on a board.
 

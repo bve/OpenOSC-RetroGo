@@ -8,7 +8,9 @@
 #include "gnuboy/rtc.h"
 #include "gnuboy/sound.h"
 
-enum { BankBytes = 16384, CacheSlots = 8, FrameCycles = 35112, StateVersion = 1 };
+/* Keep frequently switched music and graphics banks resident during play.
+ * The fixed bank and these slots live in the 512 KiB loadable core arena. */
+enum { BankBytes = 16384, CacheSlots = 14, FrameCycles = 35112, StateVersion = 1 };
 static RgHost host;
 static byte fixed_bank[BankBytes];
 static struct {
@@ -231,7 +233,10 @@ enum RgResult rg_load(enum RgSaveKind kind, const void *data, uint32_t size)
         pal_dirty();
         mem_updatemap();
     }
-    rtc.epoch = cart_seconds();
+    /* A clocked cartridge resumes from its saved time. Non-RTC cartridges
+     * retain this legacy prefix verbatim so an unchanged battery save keeps
+     * the same checksum after loading on a different boot. */
+    if (mbc.rtc) rtc.epoch = cart_seconds();
     memcpy(cart, (const byte *)data + prefix, ram.cart_bytes);
     return rom_error ? RG_ROM_IO : RG_OK;
 }
