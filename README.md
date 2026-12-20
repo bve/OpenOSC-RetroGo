@@ -57,7 +57,7 @@ Place any required BIOS files under `/openosc/games/bios`.
 
 The directional pad handles movement by default. F1/F2 are Start/Select, and F3/F4 are A/B. On Mega Drive and Genesis, F1/F2 are C/Start. Hold **MENU** for half a second to pause. In menus, **MENU** or F1 confirms and F2 goes back or cancels.
 
-Choose **Controls / Button mapping** from the pause menu or press F3 in the library to edit the selected core's bindings. Select an action, press **MENU**, then press the physical key you want to assign. **AUTO**, **HOLD**, and **MODE** can be assigned to any action supported by the core. Press **MENU** to confirm the new binding or F2 to cancel at the confirmation screen. On a conflict the two actions exchange their bindings. If the selected action was unbound, the other action becomes unbound. Use F3 to clear a binding and F4 to restore the defaults.
+Choose **Controls / Button mapping** from the pause menu or press F3 in the library to edit the selected core's bindings. Select an action, press **MENU**, then press the physical key you want to assign. **MODE** can be mapped to game actions. **AUTO** and **HOLD** can also be mapped on cores without audio support. Press **MENU** to confirm the new binding or F2 to cancel at the confirmation screen. On a conflict the two actions exchange their bindings. If the selected action was unbound, the other action becomes unbound. Use F3 to clear a binding and F4 to restore the defaults.
 
 Press **F2** in the library or select **Settings** in the pause menu to adjust the display or CPU clock. Under **Brightness**, use Left and Right to preview levels from 10% to 100% and **MENU** to save your choice. The menu header shows the estimated battery charge and voltage.
 
@@ -78,6 +78,12 @@ Install the matching runtime and `gb.rgc` together. Select **gb** and check for 
 Disconnect measurement leads. Use a powered speaker with an AC-coupled line input and start at low speaker volume. The generator is a signal output with a DC offset. Never drive headphones or a passive speaker directly.
 
 Press **F2** in the library, select **Generator audio** and press **MENU**. This output defaults to Off and remembers the selection. With it On, press **F3** on that row to hear two short tones independent of the game. The DAC check reads back conversion codes. Only listening tests the external connection. Return with **F2** and start a game. Pausing stops game output. The generator option is hidden on ZT706S because PA6 serves the power key.
+
+### USB audio and volume
+
+Use **CPU clock / 200 MHz** and a USB data cable. Open **Zoyi RetroGo Audio** as a mono 16-bit, 16 kHz recording input. On Windows, run `mmsys.cpl`, open **Recording**, select the device, then use **Properties > Listen > Listen to this device** and select your speakers. **Ready** means the device has initialized. **Streaming** means the host selected the stream. Menus and silent cores send silence. Changing to another CPU speed disconnects USB audio.
+
+In a game with audio support, **AUTO RANGE** lowers and **HOLD SAVE** raises both outputs in 10% steps. These keys are reserved even when no output is listening. The two test tones bypass game volume.
 
 Run `make audio-check OPENOSC=../OpenOSC` for native regression tests. To exercise the core with a local game, run `python3 tests/gb_audio_host.py --rom /path/to/game.gb`. Neither check validates USB enumeration, physical audio levels or real-time performance on a board.
 
