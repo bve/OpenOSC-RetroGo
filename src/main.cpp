@@ -1,3 +1,5 @@
+#include "retrogo/generator_setting.hpp"
+#include "retrogo/audio_output.hpp"
 #include "retrogo/controls.hpp"
 #include "retrogo/media.hpp"
 #include "retrogo/module.hpp"
@@ -28,6 +30,7 @@ namespace {
 using namespace openosc;
 
 constexpr uint32_t Accept = Keypad::Menu | Keypad::F1;
+static_assert(RG_AUDIO_RATE == AudioSampleRate);
 static_assert(Keypad::Mode == (1u << RG_MODE_KEY) && Keypad::HoldSave == (1u << RG_HOLD_KEY) &&
               Keypad::AutoRange == (1u << RG_AUTO_KEY) && Keypad::Relative == Input::Power);
 
@@ -116,7 +119,7 @@ private:
     enum class Page { Library, Cores, Playing, Pause, Controls, Capture, Confirm, Settings, Brightness, CpuClock };
     enum class Exit { None, Close, Restart, PowerOff };
     enum PauseAction { Resume, Mapping, Settings, SaveCart, SaveState, LoadState, Close, Restart, PauseCount };
-    enum Setting { Brightness, CpuClock, SettingCount };
+    enum Setting { Brightness, CpuClock, GeneratorAudio, SettingCount };
     static constexpr const char *PauseLabels[PauseCount] = {
         "Resume", "Controls / Button mapping", "Settings", "Save cartridge", "Save state", "Load state",
         "Close game", "Back to OpenOSC"
@@ -176,6 +179,13 @@ private:
     const char *notice_ = "";
     uint32_t autosave_ = 0, resumeKeys_ = 0, gameEdges_ = 0;
     bool ready_ = false, redraw_ = true, releasedToResume_ = true;
+    bool generatorEnabled_ = false, generatorPlaying_ = false, skippedVideo_ = false;
+#if OPENOSC_BOARD == 703
+    bool testingGenerator_ = false;
+    bool toneHigh_ = false, toneLow_ = false;
+    uint32_t toneStarted_ = 0;
+#endif
+    int16_t samples_[RG_AUDIO_FRAME_CAPACITY]{};
     Exit pendingExit_ = Exit::None;
 };
 
@@ -234,6 +244,16 @@ void App::settingsView(View &view) {
     if (active < RunModeCount)
         std::snprintf(frequency, sizeof(frequency), "%u MHz", unsigned(RunModes[active].coreHz / 1000000u));
     view.row(CpuClock, "CPU clock", frequency, settingChoice_ == CpuClock);
+#if OPENOSC_BOARD == 703
+    view.row(GeneratorAudio, "Generator audio", generatorEnabled_ ? "On" : "Off",
+             settingChoice_ == GeneratorAudio);
+    if (settingChoice_ == GeneratorAudio) {
+        view.footer(generatorEnabled_ ? "MENU Off   F3 Test tones   F2 Back" :
+                                        "MENU Enable and save   F2 Back",
+                    *notice_ ? notice_ : "Powered AUX only. Disconnect test leads.");
+        return;
+    }
+#endif
     view.footer("MENU Select   F2 Back", notice_);
 }
 
@@ -283,6 +303,11 @@ void App::render() {
     case Page::Cores:
         view.start("Choose emulator", romName_);
         view.row(0, chosen_.id, "", true);
+        view.row(1, "Game audio", chosen_.abi >= 4 ? "Available" : "Silent", false);
+#if OPENOSC_BOARD == 703
+        if (chosen_.abi >= 4)
+            view.row(2, "Generator audio", generatorEnabled_ ? "On" : "Off", false);
+#endif
         view.footer("UP/DOWN Core  MENU Play  F2 Back  F3 Controls", notice_);
         break;
     case Page::Pause:
@@ -414,7 +439,18 @@ void App::launch() {
 }
 
 void App::resume() {
+    if (generatorEnabled_ && core_.info().abi >= 4) {
+        generatorPlaying_ = audioStart();
+        if (!generatorPlaying_) {
+            generatorEnabled_ = false;
+            notice_ = "Generator audio could not start.";
+            page_ = Page::Pause;
+            redraw_ = true;
+            return;
+        }
+    }
     resumeKeys_ = input_.held();
+    skippedVideo_ = false;
     gameEdges_ = 0;
     page_ = Page::Playing;
     profile::resumed();
@@ -423,6 +459,8 @@ void App::resume() {
 }
 
 void App::finish(Exit exit, bool preserve) {
+    audioStop();
+    generatorPlaying_ = false;
     redraw_ = true;
     if (preserve) {
         if (const auto message = save(RG_SRAM, true)) {
@@ -547,15 +585,49 @@ void App::openSettings(Page parent) {
 }
 
 void App::settingsKeys(uint32_t keys) {
+#if OPENOSC_BOARD == 703
+    if (testingGenerator_) {
+        audioStop();
+        testingGenerator_ = false;
+    }
+#endif
     if (keys & Keypad::F2) {
         page_ = menuParent_;
         return;
     }
+#if OPENOSC_BOARD == 703
+    if (settingChoice_ == GeneratorAudio && (keys & Keypad::F3)) {
+        if (!generatorEnabled_) {
+            notice_ = "Press MENU to enable generator audio first.";
+        } else if (audioStartTestTone()) {
+            toneStarted_ = Board::milliseconds();
+            toneHigh_ = toneLow_ = false;
+            testingGenerator_ = true;
+            notice_ = "Testing generator output...";
+        } else {
+            notice_ = "Could not start generator test.";
+        }
+        return;
+    }
     step(settingChoice_, SettingCount, keys);
+#else
+    step(settingChoice_, GeneratorAudio, keys);
+#endif
     if (!(keys & Accept)) return;
     if (settingChoice_ == Brightness) {
         brightnessPreview_ = brightness_;
         page_ = Page::Brightness;
+    } else if (settingChoice_ == GeneratorAudio) {
+        if (menuParent_ == Page::Pause && core_.info().abi < 4) {
+            notice_ = "Select the updated gb emulator for audio.";
+            return;
+        }
+        generatorEnabled_ = !generatorEnabled_;
+        if (!ready_ || GeneratorSetting().save(generatorEnabled_) != SaveStatus::Ok)
+            notice_ = "Not saved. Check setting after restart.";
+        else
+            notice_ = generatorEnabled_ ? "Saved. Use gb and a powered AUX input." :
+                                          "Generator audio off. Saved.";
     } else {
         const auto active = ClockControl::activeMode();
         clockChoice_ = 0;
@@ -671,6 +743,8 @@ void App::controls(uint32_t keys) {
 
 void App::gameFrame(uint32_t now) {
     if (input_.menuLong(now) && !(resumeKeys_ & Keypad::Menu)) {
+        audioStop();
+        generatorPlaying_ = false;
         page_ = Page::Pause;
         pauseChoice_ = Resume;
         releasedToResume_ = false;
@@ -683,7 +757,9 @@ void App::gameFrame(uint32_t now) {
     if (!clock_.due()) return;
     const uint16_t *pixels = nullptr;
     const uint32_t start = profile::counter();
-    const auto status = core_.run(translate(bindings_, (input_.held() | gameEdges_) & ~resumeKeys_), &pixels);
+    RgAudioFrame audio{samples_, RG_AUDIO_FRAME_CAPACITY, 0};
+    const auto status = core_.run(translate(bindings_, (input_.held() | gameEdges_) & ~resumeKeys_),
+                                  &pixels, generatorPlaying_ ? &audio : nullptr);
     gameEdges_ = 0;
     if (status != RG_OK) {
         notice_ = describe(status);
@@ -691,10 +767,16 @@ void App::gameFrame(uint32_t now) {
         redraw_ = true;
         return;
     }
+    if (generatorPlaying_ && audio.frames <= RG_AUDIO_FRAME_CAPACITY)
+        audioSubmit(samples_, audio.frames);
     const uint32_t emulated = profile::counter();
-    auto *back = video_.back();
-    scaler_.draw(back, pixels);
-    video_.present();
+    // A slow ROM bank read can put emulation an entire frame behind. Give
+    // audio one frame to catch up without waiting for another LCD refresh.
+    skippedVideo_ = generatorPlaying_ && !skippedVideo_ && clock_.nextFrameDue();
+    if (!skippedVideo_) {
+        scaler_.draw(video_.back(), pixels);
+        video_.present();
+    }
     const uint32_t presented = profile::counter();
     profile::frame(start, emulated, presented);
     if (profile::needsCopyBenchmark())
@@ -704,6 +786,8 @@ void App::gameFrame(uint32_t now) {
         autosave_ = now;
         if (const auto message = save(RG_SRAM, true)) {
             notice_ = message;
+            audioStop();
+            generatorPlaying_ = false;
             page_ = Page::Pause;
             pauseChoice_ = SaveCart;
             redraw_ = true;
@@ -712,6 +796,24 @@ void App::gameFrame(uint32_t now) {
 }
 
 void App::poll(uint32_t now) {
+#if OPENOSC_BOARD == 703
+    if (testingGenerator_) {
+        // Check the latched conversion, not the sample scheduled for later.
+        // This verifies the digital path only, not the contacts or amplifier.
+        const uint32_t code = DAC2->DOR1 & 0xfff;
+        toneHigh_ |= code >= 2080;
+        toneLow_ |= code <= 2016;
+        const bool drained = audioQueued() == 0;
+        if (drained || now - toneStarted_ >= 500) {
+            audioStop();
+            testingGenerator_ = false;
+            notice_ = !drained ? "DAC timer stalled. Restart Retro-Go." :
+                      toneHigh_ && toneLow_ ? "DAC data OK. F3 repeats both tones." :
+                                              "DAC data not confirmed. F3 retries.";
+            redraw_ = true;
+        }
+    }
+#endif
     input_.poll(Keypad::read(), now);
     if (input_.powerOffRequested(now)) {
         finish(Exit::PowerOff);
@@ -747,6 +849,9 @@ void App::run() {
     if (!video_.initialize()) SystemReset::now();
     battery_.initialize();
     ready_ = nor_.initialize() && disk_.initialize() && fs_.mount(false) && prepareMedia();
+#if OPENOSC_BOARD == 703
+    generatorEnabled_ = ready_ && GeneratorSetting().enabled();
+#endif
     loadBrightness();
     countRoms();
     if (ready_ && fs_.refreshFree() && fs_.freeBytes() < 16384) notice_ = "Disk is low on free space.";

@@ -212,3 +212,16 @@ $(BUILD)/test-cores/abi-test.rgc: $(BUILD)/tests/abi.elf $(BUILD)/tests/abi.bin 
 
 abi-fixtures: $(BUILD)/test-cores/abi-test.rgc test-roms
 	printf 'ABI1' > $(BUILD)/test-roms/ABI-Test.lab
+
+# Audio regressions can run independently of the full emulator test suite.
+$(BUILD)/tests/gb-apu: tests/gb_apu_host.c cores/gb/gnuboy/sound.c cores/gb/gnuboy/sound.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -std=c11 -O2 -Icores/gb/gnuboy $(filter %.c,$^) -lm -o $@
+
+$(BUILD)/tests/generator-output: tests/audio_output_test.cpp src/audio_output.cpp include/retrogo/audio_output.hpp
+	@mkdir -p $(@D)
+	$(HOST_CXX) -std=c++17 -O2 -DRETROGO_AUDIO_TEST -Iinclude $(filter %.cpp,$^) -o $@
+
+.PHONY: audio-check
+audio-check: $(addprefix $(BUILD)/tests/,gb-apu generator-output)
+	@set -e; for test in $^; do "$$test"; done

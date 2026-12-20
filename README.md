@@ -67,7 +67,19 @@ Cores with battery-backed SRAM load it when you open a game. Use **Save cartridg
 
 Hold the power button for two seconds to shut down from a game or menu. Retro-Go saves cartridge data and flushes storage before switching off.
 
-Audio output is disabled.
+## Game Boy audio
+
+**Hardware testing is limited to the ZT703S. Every other device, including the ZT706S, requires independent hardware validation.**
+
+Install the matching runtime and `gb.rgc` together. Select **gb** and check for **Game audio / Available**. The core supplies mono PCM at 16,384 Hz. Older modules (ABI 1-3) keep their two-argument entry point and run silently. Other cores do not supply PCM.
+
+### Generator output on ZT703S
+
+Disconnect measurement leads. Use a powered speaker with an AC-coupled line input and start at low speaker volume. The generator is a signal output with a DC offset. Never drive headphones or a passive speaker directly.
+
+Press **F2** in the library, select **Generator audio** and press **MENU**. This output defaults to Off and remembers the selection. With it On, press **F3** on that row to hear two short tones independent of the game. The DAC check reads back conversion codes. Only listening tests the external connection. Return with **F2** and start a game. Pausing stops game output. The generator option is hidden on ZT706S because PA6 serves the power key.
+
+Run `make audio-check OPENOSC=../OpenOSC` for native regression tests. To exercise the core with a local game, run `python3 tests/gb_audio_host.py --rom /path/to/game.gb`. Neither check validates USB enumeration, physical audio levels or real-time performance on a board.
 
 ## Build locally
 

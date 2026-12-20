@@ -69,6 +69,17 @@ unsigned SavePair::newest(const Entry (&records)[2]) {
     return distance && distance < 0x80000000u;
 }
 
+SaveStatus SavePair::removeAll() const {
+    SaveStatus status = SaveStatus::Ok;
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        char name[PathSize];
+        path(slot, name);
+        const auto result = f_unlink(name);
+        if (result != FR_OK && result != FR_NO_FILE) status = SaveStatus::Io;
+    }
+    return status;
+}
+
 SaveStatus SavePair::load(void *data, uint32_t capacity, uint32_t &bytes) const {
     bytes = 0;
     const Entry entries[] = {inspect(0, nullptr, capacity), inspect(1, nullptr, capacity)};

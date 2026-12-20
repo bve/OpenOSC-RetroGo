@@ -8,6 +8,7 @@ class SavePair {
 public:
     SavePair(const char *root, const char *id, uint32_t identity, const char *kind);
     SaveStatus load(void *data, uint32_t capacity, uint32_t &bytes) const;
+    SaveStatus removeAll() const;
     SaveStatus write(const void *data, uint32_t bytes) const;
 
 private:
